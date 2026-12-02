@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Parley: your docs, answering customers</title>
+  <meta name="description" content="Turn your docs, FAQs and help pages into an AI agent that answers visitors in seconds, with sources." />
+  <link rel="icon" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/landing.css" />
+</head>
+<body>
+  <header class="nav">
+    <a class="logo" href="/"><span class="mark"></span><span class="serif">Parley</span></a>
+    <nav class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#embed">Embed</a></nav>
+    <a class="btn primary sm" href="/app">Open dashboard</a>
+  </header>
+
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="badge"><span class="dot"></span> AI answers grounded in your own content</div>
+      <h1 class="serif">Your docs,<br /><em>answering customers.</em></h1>
+      <p class="lede">Parley turns your help pages, FAQs and policies into an AI agent that answers in seconds, takes real actions like refunds, bookings and order lookups, and hands off to your team with full context. It works on your website, WhatsApp, Slack, email and phone.</p>
+      <div class="cta">
+        <a class="btn accent lg" href="/app">Build an agent, free</a>
+        <button class="btn lg" id="tryLive">Talk to a live agent</button>
+      </div>
+      <p class="fine">Self-hosted · No vendor lock-in · One script tag to embed</p>
+    </div>
+
+    <div class="hero-art" aria-hidden="true">
+      <div class="glow"></div>
+      <div class="mock">
+        <div class="mock-head"><span class="mav"></span><div><b>Acme Support</b><small>Online · replies instantly</small></div></div>
+        <div class="mock-body">
+          <div class="m bot">Hi! Ask me about orders, returns or shipping.</div>
+          <div class="m user">Can I return something after 30 days?</div>
+          <div class="m bot">Returns are accepted for <b>45 days</b> from delivery, as long as the item is unused. Start one from <u>Orders → Return item</u>.
+            <div class="chips"><span>◆ Return policy</span><span>↗ /help/returns</span></div>
+          </div>
+          <div class="m user typing-user">Do you ship to Canada?</div>
+          <div class="m bot dots"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <div class="float f1"><b>24/7</b><span>answers while you sleep</span></div>
+      <div class="float f2"><span class="ok">✓</span><span>Every answer cites its source</span></div>
+    </div>
+  </section>
+
+  <section class="how" id="how">
+    <div class="eyebrow">How it works</div>
+    <h2 class="serif">Live in about ten minutes.</h2>
+    <ol class="steps">
+      <li><span class="n">1</span><h3>Feed it knowledge</h3><p>Paste text, drop in files, import web pages, or write exact Q&amp;A answers.</p></li>
+      <li><span class="n">2</span><h3>Make it yours</h3><p>Name, colour, avatar, welcome message and suggested questions, with a live preview.</p></li>
+      <li><span class="n">3</span><h3>Paste one line</h3><p>Add the script tag to your site. A chat bubble appears and starts answering.</p></li>
+    </ol>
+  </section>
+
+  <section class="features" id="features">
+    <div class="feat big">
+      <div class="eyebrow">Procedures + Actions</div>
+      <h3 class="serif">The difference between answering and doing.</h3>
+      <p>Write procedures like you'd brief a teammate: refunds, identity checks, cancellations. Connect your APIs, Shopify, Stripe or HubSpot, and the agent completes the task end to end, asking for confirmation before anything risky.</p>
+    </div>
+    <div class="feat"><div class="fi">⇄</div><h3>Seamless handoff</h3><p>A built-in helpdesk with live takeover, routing rules, teams, macros, CSAT, plus Zendesk, Freshdesk and HubSpot.</p></div>
+    <div class="feat"><div class="fi">▣</div><h3>Replies with real UI</h3><p>Buttons, product lists, forms, order trackers and confirmations, right inside the chat.</p></div>
+    <div class="feat"><div class="fi">◎</div><h3>Everywhere at once</h3><p>Website, WhatsApp, Messenger, Instagram, Slack, Telegram, email, phone and SMS. One brain, one inbox.</p></div>
+    <div class="feat"><div class="fi">✓</div><h3>Test before you ship</h3><p>Regression tests and simulated customers, graded by an AI judge. Every change is versioned with rollback.</p></div>
+    <div class="feat"><div class="fi">✦</div><h3>Backstage analyst</h3><p>Ask about your customers in plain English. It finds knowledge gaps and proposes fixes you approve.</p></div>
+    <div class="feat"><div class="fi">⌘</div><h3>API, webhooks &amp; MCP</h3><p>Run it from your code, your automations, or straight from Claude and ChatGPT.</p></div>
+  </section>
+
+  <section class="embed" id="embed">
+    <div>
+      <div class="eyebrow">Embed</div>
+      <h2 class="serif">One line. Any website.</h2>
+      <p>Works with plain HTML, WordPress, Shopify, Webflow, React and anything else that can load a script. Control it from your own buttons with <code>Parley.open()</code>.</p>
+    </div>
+    <pre class="snippet"><span class="k">&lt;script</span> <span class="a">src</span>=<span class="s">"https://your-domain/embed.js"</span>
+        <span class="a">data-agent</span>=<span class="s">"agt_8f3c…"</span> <span class="a">defer</span><span class="k">&gt;&lt;/script&gt;</span></pre>
+  </section>
+
+  <section class="final">
+    <h2 class="serif">Stop answering the same question twice.</h2>
+    <a class="btn accent lg" href="/app">Open the dashboard</a>
+  </section>
+
+  <footer class="foot"><span class="serif">Parley</span><span>Built with Node.js · runs on Gemini or Claude</span></footer>
+
+  <script>
+    // Load the first agent's real chat bubble on this page.
+    fetch("/api/public-demo").then((r) => r.json()).then(({ agentId }) => {
+      if (!agentId) return;
+      const s = document.createElement("script");
+      s.src = "/embed.js"; s.dataset.agent = agentId; s.defer = true;
+      document.body.appendChild(s);
+    });
+    document.getElementById("tryLive").onclick = () => window.Parley ? Parley.open() : (location.href = "/app");
+  </script>
+</body>
+</html>

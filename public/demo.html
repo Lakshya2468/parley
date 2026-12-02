@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sample store · Parley embed test</title>
+  <style>
+    body { margin: 0; font: 16px/1.6 Georgia, serif; color: #222; background: #fbfaf7; }
+    header { padding: 20px 6vw; border-bottom: 1px solid #e5e1d8; display: flex; justify-content: space-between; align-items: center; }
+    header b { font-size: 22px; letter-spacing: .02em; }
+    nav a { margin-left: 22px; color: #555; text-decoration: none; font: 500 14px system-ui, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 72px 6vw; }
+    h1 { font-size: 46px; line-height: 1.1; font-weight: 400; margin: 0 0 18px; }
+    .note { font: 13px system-ui, sans-serif; background: #fff3cd; border: 1px solid #f2d77e; padding: 10px 14px; border-radius: 10px; margin-bottom: 40px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px; }
+    .grid div { aspect-ratio: 4/5; background: linear-gradient(160deg, #ece7dc, #d9d2c3); border-radius: 12px; }
+    button.help { font: 600 14px system-ui, sans-serif; padding: 10px 16px; border-radius: 10px; border: 1px solid #222; background: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header><b>NORTHWIND GOODS</b><nav><a href="#">Shop</a><a href="#">Journal</a><a href="#">Help</a></nav></header>
+  <main>
+    <div class="note">This is a sample website for testing your Parley embed. The chat bubble in the corner is your agent.</div>
+    <h1>Well-made things for slow mornings.</h1>
+    <p>Handmade ceramics, linen and pantry goods from small studios. Questions about an order? <button class="help" onclick="Parley.open()">Ask our assistant</button></p>
+    <div class="grid"><div></div><div></div><div></div></div>
+  </main>
+  <script>
+    const id = new URLSearchParams(location.search).get("agent");
+    if (id) {
+      const s = document.createElement("script");
+      s.src = "/embed.js"; s.dataset.agent = id; s.defer = true;
+      document.body.appendChild(s);
+    }
+  </script>
+</body>
+</html>

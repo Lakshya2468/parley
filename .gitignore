@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# local data & secrets (never commit)
+data/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+
+# logs & test output
+*.log
+mock.log
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
