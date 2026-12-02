@@ -1,5 +1,6 @@
 // Minimal, safe Markdown: escape everything first, then add a few inline styles.
-const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Accepts any value (numbers, null…) so callers never crash on non-strings.
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 function inline(s) {
   return esc(s)

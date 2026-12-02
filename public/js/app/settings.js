@@ -24,7 +24,7 @@ async function saveWs(patch, msg = "Saved") {
 const DAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
 async function general(page) {
   const w = ws();
-  const tzs = Intl.supportedValuesOf?.("timeZone") || ["UTC"];
+  const tzs = ["UTC", ...(Intl.supportedValuesOf?.("timeZone") || []).filter((z) => z !== "UTC")]; // browsers omit plain "UTC"
   page.innerHTML = `<div class="stack narrow">
     <div class="card card-pad stack"><h2>Workspace</h2>
       ${field("Name", input("name", w.name))}

@@ -92,7 +92,9 @@
         label.onclick = function () { set(true); };
         document.body.appendChild(label);
       }
-      (window.requestIdleCallback || setTimeout)(load, 1200); // preload so the first open is instant
+      // Preload so the first open is instant (requestIdleCallback takes an options object, not a delay).
+      if (window.requestIdleCallback) window.requestIdleCallback(load, { timeout: 3000 });
+      else setTimeout(load, 1200);
       if (script.getAttribute("data-open") === "true") set(true);
     });
 
