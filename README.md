@@ -34,7 +34,7 @@ Self-hosted. Works with **Google Gemini (free tier)** or **Anthropic Claude**. N
 
 ### Install and run
 ```bash
-git clone https://github.com/<owner>/parley.git
+git clone https://github.com/Lakshya2468/parley.git
 cd parley
 npm install
 cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
@@ -105,7 +105,7 @@ Locally the dashboard works fine, but **website visitors, WhatsApp, Slack, phone
 ```bash
 # on the server (Ubuntu example)
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs git
-git clone https://github.com/<owner>/parley.git && cd parley && npm install --omit=dev
+git clone https://github.com/Lakshya2468/parley.git && cd parley && npm install --omit=dev
 cp .env.example .env && nano .env      # set GEMINI_API_KEY, PUBLIC_URL, HOST=0.0.0.0, TRUST_PROXY=1
 npm start                              # or run under pm2 / systemd (below)
 ```
