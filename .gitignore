@@ -19,3 +19,7 @@ mock.log
 Thumbs.db
 .vscode/
 .idea/
+
+# local AI-tool folders (each developer's own; not part of Parley)
+.claude/
+.hallmark/
