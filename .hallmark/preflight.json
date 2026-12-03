@@ -1,0 +1,13 @@
+{
+  "at": "2026-12-02",
+  "mode": "redesign",
+  "target": "public marketing site: / (public/index.html), /login + /setup + /invite/:token (public/login.html)",
+  "stack": "plain Node http server (server.js), vanilla HTML/CSS/JS in public/, no build step, no framework, no Tailwind",
+  "tokens": "public/css/base.css:1-36 (warm paper #f7f5f0, ink #17150f, accent #ff5b37, Inter + Iowan serif, dark via prefers-color-scheme with [data-theme] hook already present)",
+  "brand": "favicon.svg: ink rounded square with an accent speech bubble; wordmark 'Parley' in serif",
+  "routes": "server.js:35-39 page() routes; everything else served from public/ by path",
+  "wiring": "/api/public-demo -> loads /embed.js bubble; #tryLive opens Parley.open(); login.html posts /api/auth/setup|login, /api/invites/*, reads /api/me",
+  "shared_with_app": "base.css is also used by app.html and widget-adjacent pages: must not break the dashboard",
+  "before": "Floor 28 FAIL, Reflex 19 (see .hallmark/before.txt)",
+  "absent": "customer logos, quotes, usage metrics, hosted pricing"
+}

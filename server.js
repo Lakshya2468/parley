@@ -18,6 +18,8 @@ import * as meta from "./lib/channels/meta.js";
 import * as telegram from "./lib/channels/telegram.js";
 import * as twilio from "./lib/channels/twilio.js";
 import * as email from "./lib/channels/email.js";
+import * as site from "./lib/site/index.js";
+import fs from "node:fs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
@@ -32,7 +34,7 @@ for (const m of [authRoutes, dashRoutes, publicRoutes, v1Routes, mcp, slack, met
 dashRoutes.mountStripe(router);
 
 const page = (file) => (ctx) => serveFile(ctx.res, PUBLIC, file, { "x-frame-options": "DENY" });
-router.get("/", page("index.html"));
+site.mount(router);
 router.get("/app", page("app.html"));
 router.get("/login", page("login.html"));
 router.get("/setup", page("login.html"));
@@ -80,7 +82,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (isApi) throw new HttpError(404, "Not found");
-    if (req.method === "GET") return serveFile(res, PUBLIC, url.pathname, url.pathname === "/embed.js" ? { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" } : {});
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (url.pathname.startsWith("/site/")) return site.asset(ctx, url.pathname.slice(6));
+      const file = path.join(PUBLIC, path.normalize("/" + url.pathname));
+      if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return site.notFound(ctx);
+      return serveFile(res, PUBLIC, url.pathname, url.pathname === "/embed.js" ? { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" } : {});
+    }
     res.writeHead(405).end();
   } catch (err) {
     if (res.headersSent) { try { res.end(); } catch {} return; }

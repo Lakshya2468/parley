@@ -3,52 +3,41 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Parley · Sign in</title>
-  <link rel="icon" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/base.css" />
-  <style>
-    body { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
-    .art { background: var(--ink); color: var(--bg); padding: 48px; display: flex; flex-direction: column; justify-content: space-between;
-      background-image: radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 60%), radial-gradient(60% 50% at 0% 100%, color-mix(in srgb, #e8a317 30%, transparent), transparent 60%); }
-    .art h2 { font-size: clamp(34px, 3.6vw, 54px); line-height: 1.02; margin: 0 0 16px; letter-spacing: -0.03em; }
-    .art p { color: color-mix(in srgb, var(--bg) 75%, transparent); max-width: 420px; margin: 0; }
-    .logo { display: flex; align-items: center; gap: 10px; font-size: 22px; text-decoration: none; color: inherit; }
-    .mark { width: 28px; height: 28px; border-radius: 9px; background: var(--bg); position: relative; }
-    .mark::after { content: ""; position: absolute; inset: 7px 6px 8px 7px; background: var(--accent); border-radius: 4px 4px 4px 1px; }
-    .pane { display: grid; place-items: center; padding: 32px; }
-    form { width: min(380px, 100%); display: flex; flex-direction: column; gap: 16px; }
-    h1 { font-size: 30px; margin: 0; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); margin: -8px 0 6px; }
-    .err { color: var(--bad); font-size: 14px; min-height: 20px; }
-    .alt { font-size: 14px; color: var(--muted); text-align: center; }
-    .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; } .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-    @media (max-width: 860px) { body { grid-template-columns: 1fr; } .art { display: none; } }
-  </style>
+  <script>(function(){var d=document.documentElement;d.classList.add("js");try{var m=localStorage.getItem("parley:mode");if(m==="dark"||m==="light")d.dataset.mode=m}catch(e){}})()</script>
+  <title>Sign in | Parley</title>
+  <meta name="description" content="Sign in to your Parley workspace, create the owner account, or accept an invite." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&amp;display=swap" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="/site/site.css" />
 </head>
-<body>
-  <section class="art">
-    <a class="logo" href="/"><span class="mark"></span><span class="serif">Parley</span></a>
-    <div>
-      <h2 class="serif">Agents that answer,<br /><em style="color:var(--accent)">and get things done.</em></h2>
-      <p>Train on your content, connect your tools, deploy to your website, WhatsApp, Slack, email and phone, with your team one click away.</p>
-    </div>
-    <span style="font-size:13px;opacity:.6">Self-hosted · Your data stays on your server</span>
-  </section>
-  <section class="pane">
-    <form id="form" autocomplete="on">
-      <div><h1 class="serif" id="title">Sign in</h1></div>
-      <p class="sub" id="sub">Welcome back.</p>
-      <div id="fields"></div>
-      <div class="err" id="err" role="alert"></div>
-      <button class="btn accent" style="height:44px" id="submit" type="submit">Sign in</button>
-      <div id="ssoBox" hidden><div class="or">or</div><a class="btn" style="height:44px;width:100%;margin-top:16px" href="/auth/sso/start">Sign in with SSO</a></div>
-      <p class="alt" id="alt"></p>
-    </form>
-  </section>
+<body class="page-auth">
+  <main id="main" class="auth">
+    <section class="auth-side desk">
+      <a class="wordmark" href="/" aria-label="Parley home"><svg class="mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" class="mark-bg"/><path class="mark-fg" d="M9 11.5a3.5 3.5 0 0 1 3.5-3.5h7A3.5 3.5 0 0 1 23 11.5v5a3.5 3.5 0 0 1-3.5 3.5H15l-4.5 4v-4.3A3.5 3.5 0 0 1 9 16.5z"/></svg><span>Parley</span></a>
+      <div class="auth-card">
+        <p class="auth-quote">Agents that answer, and get things done.</p>
+        <p>Train on your content, connect your tools, and put it on your website, WhatsApp, Slack, email and phone.</p>
+      </div>
+      <p class="muted small"><a href="/">Back to the website</a></p>
+    </section>
+    <section class="auth-pane">
+      <form id="form" class="form auth-form" autocomplete="on" novalidate>
+        <h1 id="title">Sign in</h1>
+        <p class="lead" id="sub">Welcome back.</p>
+        <div id="fields" class="form"></div>
+        <p class="help is-error" id="err" role="alert"></p>
+        <button class="btn btn--ink" id="submit" type="submit">Sign in</button>
+        <div id="ssoBox" hidden><a class="btn btn--card auth-sso" href="/auth/sso/start">Sign in with SSO</a></div>
+        <p class="muted" id="alt"></p>
+      </form>
+    </section>
+  </main>
   <script type="module">
     const $ = (s) => document.querySelector(s);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-    const field = (name, label, type = "text", extra = "") => `<div style="margin-bottom:14px"><label class="label" for="${name}">${label}</label><input class="input" style="height:42px" id="${name}" name="${name}" type="${type}" ${extra} required /></div>`;
+    const field = (name, label, type = "text", extra = "") => `<div class="field"><label for="${name}">${label}</label><input class="input" id="${name}" name="${name}" type="${type}" ${extra} required /></div>`;
     const post = async (url, body) => {
       const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "parley" }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
@@ -57,6 +46,7 @@
     };
     const params = new URLSearchParams(location.search);
     if (params.get("error")) $("#err").textContent = params.get("error");
+    $("#submit").setAttribute("aria-busy", "true");
 
     const me = await (await fetch("/api/me")).json();
     const invite = location.pathname.startsWith("/invite/") ? location.pathname.split("/").pop() : null;
@@ -86,18 +76,19 @@
       }
     }
     render();
+    $("#submit").removeAttribute("aria-busy");
 
     $("#form").onsubmit = async (e) => {
       e.preventDefault();
       $("#err").textContent = "";
       const data = Object.fromEntries(new FormData(e.target));
-      const btn = $("#submit"); btn.disabled = true;
+      const btn = $("#submit"); btn.disabled = true; btn.setAttribute("aria-busy", "true");
       try {
         if (mode === "setup") await post("/api/auth/setup", data);
         else if (mode === "invite") { const r = await post(`/api/invites/${invite}/accept`, data); localStorage.setItem("parley:ws", r.workspaceId); }
         else await post("/api/auth/login", data);
         location.replace("/app");
-      } catch (err) { $("#err").textContent = err.message; btn.disabled = false; }
+      } catch (err) { $("#err").textContent = err.message; btn.disabled = false; btn.removeAttribute("aria-busy"); $("#fields input")?.focus(); }
     };
   </script>
 </body>
