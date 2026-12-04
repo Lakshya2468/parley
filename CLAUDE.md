@@ -1,41 +1,92 @@
 # CLAUDE.md: guide for AI coding agents working on Parley
 
-Parley is a self-hosted customer-support AI platform (a Chatbase-style product): agents with knowledge, procedures and actions, deployed to web/WhatsApp/Messenger/Instagram/Slack/Telegram/email/phone, with a built-in helpdesk. Read `README.md` for the user-facing overview.
+Parley is a customer-support AI platform (a Chatbase-style product): agents with knowledge, procedures and actions, deployed to web/WhatsApp/Messenger/Instagram/Slack/Telegram/email/phone, with a built-in helpdesk. Read `README.md` for the user-facing overview. Stack: **Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS 4 + Drizzle ORM on Postgres (Supabase)**, deployed on Vercel. Also read `AGENTS.md`: this Next.js version differs from older training data; its docs are in `node_modules/next/dist/docs/`.
 
 ## Setup & run
-* Node.js **22.9+** is required (uses built-in `node:sqlite` and `node --env-file-if-exists`). Check `node -v` first.
-* `npm install`, then `cp .env.example .env`. The **user** must paste their own `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` into `.env`. Never ask them to paste keys into chat, and never commit `.env`.
-* `npm start` → http://localhost:4321 (dashboard at `/app`; the first visit creates the owner account). `npm run dev` restarts on change.
+* Node.js **22.11+**. `npm install`, then `cp .env.example .env`. The **user** must paste their own `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` into `.env`. Never ask them to paste keys into chat, and never commit `.env`.
+* `npm run dev` → http://localhost:4321 (dashboard at `/app`; the first visit creates the owner account). Without `DATABASE_URL` an embedded Postgres (PGlite) is created under `./data/pglite` and migrated on start.
 * Without an AI key the app runs in **demo mode** (retrieval-only answers); everything else works. That's useful for fast testing.
+* Production: `npm run build && npm start`; on Vercel the build command is `npm run vercel-build` (migrations, then build).
 
 ## Architecture (where things live)
-* `server.js`: http server, router mounting, security headers, **CSRF** (dashboard writes require header `x-requested-with: parley`), workspace resolution (`x-workspace-id` header or `?ws=` for SSE), widget CSP `frame-ancestors` from the agent's allowed domains.
-* `lib/http.js`: tiny router (`createRouter`), `readJson`/`readRaw`, cookies, `json()`/`text()`/`sse()`, `fail(status,msg)` throws `HttpError`, `rateLimit()`.
-* `lib/store.js`: in-memory collections persisted to **SQLite** (`data/parley.db`, table `docs(col,id,data)`) or JSON (`PARLEY_STORE=json`). API: `all/find/one/get/insert/update/remove/cap/touch`. **After mutating a document in place, call `S.touch(doc)`** (cheap: writes only that record) or `S.touch()` (full diff, slower). Ids are `prefix_hex` and the prefix maps to the collection (`agt` agents, `cnv` conversations, `wsp` workspaces, …).
-* `lib/models.js`: defaults + migrations (`newAgent`, `newWorkspace`, `newConversation`, `migrate*`), agent version snapshots.
-* `lib/engine.js`: **one conversation turn, used by every channel**: forms/confirmations → user message → human-owned check → credits → retrieval → system prompt (instructions + procedures + channel style) → AI agent loop with tools → assistant message with `trace`. `reply()` collects a full answer for non-streaming channels.
-* `lib/ai/`: `gemini.js` (Google Interactions API via `@google/genai`: `interactions.create`, steps `user_input`/`model_output`/`thought`/`function_call`/`function_result`, model fallback chain with first-output deadline), `claude.js` (Anthropic Messages API streaming manual tool loop, default `claude-opus-5-5`, server-side refusal fallback), `index.js` (provider selection, `run`, `complete`, `completeJson`, `AiError` kinds: unavailable/auth/busy/error).
-* `lib/actions.js`: `buildTools(agent, channel)` returns tools `{name, description, parameters, run, confirm?}`; `makeExecutor` handles **confirm-gated** actions (stores `conv.pending`, shows a confirm UI block). `show_ui` renders rich blocks on web.
-* `lib/helpdesk.js`: messages (`addMessage`), status changes, escalation/handoff, routing rules, business hours/presence, leads, CSAT, `registerDelivery(channel, fn)` for human replies; `lib/integrations/helpdesks.js`: external ticket creation (9 providers).
-* `lib/channels/*`: each exports `mount(router)`, verifies the platform's signature, uses `findOrStart` + `engine.reply`, and registers delivery for human replies.
-* `lib/knowledge.js` (importers, crawler, Notion, PDF/DOCX) · `lib/retrieval.js` (chunking, cached BM25 `search`).
-* `lib/quality.js` (tests, simulations, AI judge, suggestions) · `lib/analytics.js` · `lib/backstage.js` (operator AI with tools) · `lib/jobs.js` (email polling, retention, audits, refresh) · `lib/mcp.js` (MCP server, JSON-RPC over HTTP) · `lib/platform.js` (audit log, webhooks, plans/credits/auto-recharge, `safeFetch` SSRF guard, PII redaction) · `lib/auth.js` (scrypt passwords, sessions, roles/permissions, API keys, OIDC).
-* `routes/`: `auth.js`, `dashboard.js` (session + permission-checked: always call `A.require(ctx, "perm")`, and `audit()` mutations), `public.js` (widget; conversation access needs `conversationId` + `token`), `v1.js` (REST, API-key auth).
-* `public/`: vanilla JS, no build. Dashboard = `app.html` + `js/app/*.js` (ES modules; `core.js` has `api()`, `modal()`, `toast()`, form helpers). Widget = `widget.html` + `js/widget.js`; loader = `embed.js`. Shared CSS tokens in `css/base.css`.
+* **Routing.** All JSON APIs go through one catch-all, `src/app/api/[...path]/route.ts`, into `src/server/dispatch.ts` (a small router from `src/server/http.ts`: `createRouter`, `json()`, `text()`, `sse()`, `fail(status,msg)` throws `HttpError`). Channel webhooks: `src/app/channels/[...path]`. Also `mcp`, `webhooks/stripe`, `auth/sso`, `api/cron/[job]`.
+* **Dispatch** handles auth (session cookie or API key), **CSRF** (dashboard writes need header `x-requested-with: parley`), workspace resolution (`x-workspace-id` header, or `?ws=` for SSE), and errors. Route handlers live in `src/server/routes/`:
+  * `auth.ts`.
+  * `dashboard.ts`: always check permissions with `need(ctx, "perm")`, `agentFor` or `convFor`, and `audit()` every mutation.
+  * `public.ts` (widget): conversation access needs `conversationId` + `token`.
+  * `v1.ts`: REST, API-key auth.
+* `src/proxy.ts`: widget CSP `frame-ancestors` from the agent's allowed domains.
+* **Data**:
+  * `src/server/db/schema.ts` holds the Drizzle tables (snake_case columns, JSONB for nested config); `db/index.ts` gives `getDb()`, `db()` and the Postgres/PGlite switch.
+  * `src/server/repo.ts` holds the queries: `getAgent`, `patchAgent`, `getConv`, `patchConv`, `insertConv`, `insertLead`, … The `patch*` helpers write only the changed fields and update the in-memory object.
+  * After changing the schema: `npm run db:generate` (writes `drizzle/*.sql`), and commit the migration.
+* Ids are `prefix_hex` (`agt` agents, `cnv` conversations, `wsp` workspaces, …).
+* `src/server/models.ts`: defaults (`newAgent`, `newWorkspace`, `newConversation`), agent version snapshots, `workspaceView`, `publicAgent`.
+* `src/server/engine.ts`: **one conversation turn, used by every channel**. In order:
+  1. forms and confirmations
+  2. the user message
+  3. the human-owned check
+  4. credits
+  5. retrieval
+  6. the system prompt (instructions + procedures + channel style)
+  7. the AI agent loop with tools
+  8. the assistant message, with its `trace`
+
+  `reply()` collects a full answer for non-streaming channels.
+* `src/server/ai/`:
+  * `gemini.ts`: Google Interactions API via `@google/genai`, with a model fallback chain.
+  * `claude.ts`: Anthropic Messages API, a streaming manual tool loop, default `claude-opus-5-5`.
+  * `index.ts`: provider selection, `run`, `complete`, `completeJson`, and `AiError` kinds (unavailable, auth, busy, error).
+* `src/server/actions.ts`: `buildTools(agent, channel)` returns tools `{name, description, parameters, run, confirm?}`. `makeExecutor` handles **confirm-gated** actions: it stores `conv.pending` and shows a confirm UI block. `show_ui` renders rich blocks on web.
+* `src/server/helpdesk.ts`:
+  * messages (`addMessage`), status changes, escalation and handoff, routing rules, business hours and presence, leads, CSAT.
+  * `channels/deliver.ts` sends human replies back out on each channel.
+  * `integrations/helpdesks.ts` creates external tickets (9 providers).
+* `src/server/channels/*`: each verifies the platform's signature, uses `findOrStart` + `engine.reply`, and delivers human replies.
+* **Serverless state** lives in Postgres, so it holds across instances:
+  * `realtime.ts`: live events. Writers append to `events`; SSE readers poll it.
+  * `limits.ts`: `rateLimit`, `releaseLimit` and webhook de-duplication with `firstTime`.
+  * `background.ts`: `background(task)` uses Next's `after()` to run work after the response.
+* Jobs (`jobs.ts`) run from `api/cron/[job]` on Vercel, and in-process from `src/instrumentation.ts` on a long-running server.
+* Other modules:
+  * `knowledge.ts`: importers, crawler, Notion, PDF/DOCX. `retrieval.ts`: chunking and cached BM25 `search`.
+  * `quality.ts`: tests, simulations, AI judge, suggestions. Also `analytics.ts` and `backstage.ts` (the operator AI with tools).
+  * `mcp.ts`: the MCP server, JSON-RPC over HTTP.
+  * `platform.ts`: audit log, outgoing webhooks, plans, credits and auto-recharge, the `safeFetch` SSRF guard, PII redaction.
+  * `auth.ts`: scrypt passwords, sessions, roles and permissions, API keys, OIDC.
+* **Frontend.** There are three route groups, each its own root layout and CSS bundle: `(site)`, `(dashboard)` and `(widget)`.
+  * Dashboard pages are thin server `page.tsx` files that render client components from `src/components/dashboard/`:
+    * `core.ts`: `api()`, `stream()`, `connectLive()`/`onLive()`, `watchJob()`, formatters.
+    * `ui.tsx`: `toast()`, `modal()`, `confirmDialog()`, form fields, icons.
+    * `context.tsx`: `useDash()` and `useLoad()`.
+    * `shell.tsx`: sidebar and navigation.
+    * `agent/*`: one file per agent tab.
+  * Widget: `src/components/widget/chat.tsx`. Loader: `public/embed.js`.
+* **Styles.**
+  * `src/styles/{site,app,widget}/` hold the design system (tokens and component classes) in `@layer components`.
+  * Tailwind utilities sit on top, with no preflight. Use the existing component classes (`btn`, `card`, `field`, `pill`, …) and Tailwind for one-off spacing and layout.
 
 ## Conventions
-* Plain ES modules, no TypeScript, no framework, no bundler. Keep dependencies minimal.
+* TypeScript everywhere; server code imports `server-only`. Keep dependencies minimal.
 * Outbound HTTP to user-supplied URLs must go through `safeFetch` (blocks private networks unless `PARLEY_ALLOW_PRIVATE_URLS=1`).
 * Secrets in agent action/channel configs are masked as `••••xxxx` by the dashboard API and merged back on save (`mergeSecrets`). Keep that pattern for new secret fields (key names matching `/token|secret|pass|key|webhookUrl/i` are masked).
-* New channel: copy `lib/channels/telegram.js`, mount it in `server.js`, add a card to `CHANNELS` in `public/js/app/agent.js`, and allow its name in `PUT /api/agents/:id/channels/:name`.
-* New action type: add to `ACTION_TYPES` and the `switch` in `buildTools` (`lib/actions.js`), plus field labels in `ACTION_FIELDS` (`public/js/app/agent.js`).
+* **New channel:**
+  1. Copy `src/server/channels/telegram.ts` and mount it in `dispatch.ts`.
+  2. Add a card to `CHANNELS` in `src/components/dashboard/agent/channels.tsx`.
+  3. Allow its name in `PUT /api/agents/:id/channels/:name`.
+* **New action type:**
+  1. Add it to `ACTION_TYPES` and to the `switch` in `buildTools` (`src/server/actions.ts`).
+  2. Add field labels to `ACTION_FIELDS` in `src/components/dashboard/agent/actions.tsx`.
 * UI copy: short, plain, sentence case.
 
 ## Testing
-* Syntax check everything: `for f in server.js lib/*.js lib/*/*.js routes/*.js public/js/app/*.js public/js/*.js; do node --check $f; done`
-* Integration tests use mocked third-party APIs (instructions at the top of each file): `node tests/mock-platforms.cjs` (port 4398) + a throwaway server on port 4399 with its own `PARLEY_DATA_DIR`, then `tests/channels.e2e.mjs`, `tests/extras.e2e.mjs`, `tests/extras.unit.mjs`. Base-URL overrides used by tests: `SLACK_API_BASE`, `META_GRAPH_BASE`, `TELEGRAM_API_BASE`, `TWILIO_API_BASE`, `CALENDLY_API_BASE`, `STRIPE_API_BASE`, `PARLEY_TEST_API_BASE` (helpdesks).
+* `npm run typecheck`, `npm run lint`, `npm run build`.
+* `npm test`, which takes about 20 seconds. Vitest's global setup (`tests/support/global-setup.ts`) starts:
+  * mock third-party APIs on port 4398
+  * a throwaway `next dev` on port 4397, with a temporary `PARLEY_DATA_DIR`, the `.next-test` build folder, demo mode and the mock base URLs
+* Base-URL overrides the tests use: `SLACK_API_BASE`, `META_GRAPH_BASE`, `TELEGRAM_API_BASE`, `TWILIO_API_BASE`, `CALENDLY_API_BASE`, `STRIPE_API_BASE`, `PARLEY_TEST_API_BASE` (helpdesks).
 * Never run tests against the real `data/` folder.
 
 ## Known limits
-* Single-server design (in-memory data + SQLite). Multi-server needs a shared DB in `lib/store.js`.
 * Third-party integrations are tested against mocks; first real use of each provider should be verified with real credentials.
+* Live updates poll Postgres about once a second per open dashboard or widget stream; fine at small and medium scale. Swap `realtime.ts` for Supabase Realtime or Redis if needed.

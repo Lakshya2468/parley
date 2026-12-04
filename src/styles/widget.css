@@ -1,0 +1,8 @@
+/* Chat widget (runs inside the embed iframe). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./app/base.css" layer(base);
+@import "./widget/widget.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "../components/widget";
+@source "../app/(widget)";

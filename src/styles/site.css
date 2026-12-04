@@ -1,0 +1,9 @@
+/* Marketing site and sign-in pages. Tailwind's theme and utilities, layered under the site's own design system. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./site/tokens.css" layer(base);
+@import "./site/base.css" layer(base);
+@import "./site/site.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "../site";
+@source "../app/(site)";

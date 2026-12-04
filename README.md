@@ -2,7 +2,7 @@
 
 **AI customer-support agents that answer _and_ get things done.** Train an agent on your own content, give it step-by-step procedures and real actions (refunds, bookings, order lookups, API calls), put it on your website, WhatsApp, Messenger, Instagram, Slack, Telegram, email and phone, and let your team take over in a built-in helpdesk.
 
-Self-hosted. Works with **Google Gemini (free tier)** or **Anthropic Claude**. No database server needed.
+Built with **Next.js 16, TypeScript, Tailwind CSS and Postgres (Supabase)**, ready to deploy on **Vercel**. Works with **Google Gemini (free tier)** or **Anthropic Claude**. Local development needs no database server: an embedded Postgres (PGlite) is created for you.
 
 ---
 
@@ -26,10 +26,9 @@ Self-hosted. Works with **Google Gemini (free tier)** or **Anthropic Claude**. N
 ### Requirements
 | Tool | Version | Check with |
 |---|---|---|
-| [Node.js](https://nodejs.org) | **22.9 or newer** (22 LTS or 24 LTS recommended) | `node -v` |
+| [Node.js](https://nodejs.org) | **22.11 or newer** (22 LTS or 24 LTS recommended) | `node -v` |
 | [Git](https://git-scm.com) | any | `git --version` |
 
-> Parley uses Node's built-in SQLite (`node:sqlite`) and `--env-file-if-exists`, so older Node versions won't work.
 > On Windows you can install Node with `winget install OpenJS.NodeJS.LTS`.
 
 ### Install and run
@@ -47,21 +46,14 @@ GEMINI_API_KEY=your-key-here
 
 Start it:
 ```bash
-npm start
-```
-
-You should see:
-```
-  Parley is running → http://127.0.0.1:4321
-  Dashboard        → http://127.0.0.1:4321/app  (first visit: create the owner account)
-  Answers          → Gemini (gemini-4-hydrogen)
+npm run dev
 ```
 
 Open **http://localhost:4321/app** → you'll be asked to **create the owner account and workspace** (first visit only). A demo agent, "Parley Guide", is created for you.
 
 > **No key?** Parley still runs in *demo mode*: answers quote the closest passage from your knowledge instead of writing a reply. Everything else works.
 
-For development with auto-restart: `npm run dev`.
+Without `DATABASE_URL`, data is stored in an embedded Postgres under `./data/pglite`, and migrations run on start. For a production build on your machine: `npm run build && npm start`.
 
 ---
 
@@ -77,7 +69,7 @@ Pick one (you can add both later and choose per agent):
 Notes:
 * Gemini uses `gemini-4-hydrogen` and automatically falls back to `gemini-3.5-flash-lite` when Google is busy. Free-tier conversations may be used by Google to improve its products, so use a paid key for real customer data.
 * Claude uses `claude-opus-5-5` by default.
-* Restart Parley after changing `.env`.
+* Restart the server after changing `.env` (on Vercel: redeploy after changing environment variables).
 
 ---
 
@@ -101,36 +93,34 @@ Notes:
 
 Locally the dashboard works fine, but **website visitors, WhatsApp, Slack, phone calls, etc. need a public HTTPS address.**
 
-### Option A: any Linux server / VPS (recommended)
-```bash
-# on the server (Ubuntu example)
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs git
-git clone https://github.com/Lakshya2468/parley.git && cd parley && npm install --omit=dev
-cp .env.example .env && nano .env      # set GEMINI_API_KEY, PUBLIC_URL, HOST=0.0.0.0, TRUST_PROXY=1
-npm start                              # or run under pm2 / systemd (below)
-```
-Put it behind HTTPS with [Caddy](https://caddyserver.com) (automatic certificates):
-```
-# /etc/caddy/Caddyfile
-support.yourcompany.com {
-    reverse_proxy 127.0.0.1:4321
-}
-```
-Keep it running with **pm2**: `npm i -g pm2 && pm2 start "npm start" --name parley && pm2 save && pm2 startup`.
+### Option A: Vercel + Supabase (recommended)
+1. **Supabase**: create a project. In *Connect*, copy two connection strings:
+   * the **transaction pooler** (port `6543`) → `DATABASE_URL` (used by the app)
+   * the **session pooler or direct connection** (port `5432`) → `DATABASE_MIGRATION_URL` (used for migrations)
+2. **Vercel**: import the repository. The framework is detected as Next.js; `vercel.json` sets the build command to `npm run vercel-build`, which applies database migrations and then builds.
+3. Add the environment variables in *Vercel → Project → Settings → Environment Variables*: `DATABASE_URL`, `DATABASE_MIGRATION_URL`, one AI key (`GEMINI_API_KEY` or `ANTHROPIC_API_KEY`) and `CRON_SECRET` (any long random string). `PUBLIC_URL` defaults to your production domain; set it if you use a custom domain.
+4. Deploy, then open `https://<your-domain>/app` to create the owner account.
 
-### Option B: Render / Railway / Fly.io
-* Start command: `npm start` · Node 22+
-* Environment variables: same as `.env` (at least `GEMINI_API_KEY`, `PUBLIC_URL`, `HOST=0.0.0.0`, `TRUST_PROXY=1`)
-* **Attach a persistent disk** and set `PARLEY_DATA_DIR` to it (e.g. `/data`). Otherwise your data is lost on every deploy.
+Scheduled jobs (email polling, retention, audits, knowledge refresh) run through Vercel Cron (`vercel.json` → `/api/cron/*`), protected by `CRON_SECRET`. Long tasks such as website crawls keep running after the response through Next's `after()`.
+
+### Option B: your own server (VPS, Render, Railway, Fly.io)
+```bash
+git clone https://github.com/Lakshya2468/parley.git && cd parley && npm ci
+cp .env.example .env    # set DATABASE_URL (any Postgres 15+), an AI key, PUBLIC_URL, TRUST_PROXY=1
+npm run db:migrate && npm run build
+npm start               # listens on :4321; run it under pm2 or systemd
+```
+Put it behind HTTPS with [Caddy](https://caddyserver.com) (`reverse_proxy 127.0.0.1:4321`). On a long-running server the email poller and hourly jobs run in-process, so cron is optional.
+
+Without `DATABASE_URL` the embedded database is used: fine for one server with a persistent disk (set `PARLEY_DATA_DIR`), but use Postgres for anything you can't afford to lose.
 
 ### Required for production
 | Variable | Why |
 |---|---|
-| `PUBLIC_URL=https://support.yourcompany.com` | Webhooks, Twilio signature checks, invite links, SSO, outbound calls |
-| `HOST=0.0.0.0` | Listen on all interfaces (default is 127.0.0.1) |
-| `TRUST_PROXY=1` | Real visitor IPs for rate limiting behind a proxy |
-
-Back up `data/parley.db` regularly (it's a single SQLite file).
+| `DATABASE_URL` | Postgres (Supabase transaction pooler on Vercel) |
+| `PUBLIC_URL=https://support.yourcompany.com` | Webhooks, Twilio signature checks, invite links, SSO, outbound calls (automatic on Vercel's production domain) |
+| `CRON_SECRET` | Enables the scheduled-job endpoints |
+| `TRUST_PROXY=1` | Real visitor IPs for rate limiting behind your own proxy (automatic on Vercel) |
 
 ---
 
@@ -162,12 +152,16 @@ All settings live in `.env` (see `.env.example` for the full commented list).
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | none | AI provider key (one is enough) |
 | `PARLEY_PROVIDER` | auto | Force `gemini` or `claude` when both keys are set |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `PARLEY_MODEL` | see `.env.example` | Model choice |
-| `PORT` / `HOST` | `4321` / `127.0.0.1` | Where the server listens |
-| `PUBLIC_URL` | none | Public HTTPS address (needed for channels) |
-| `TRUST_PROXY` | off | Set `1` behind a reverse proxy |
-| `PARLEY_DATA_DIR` | `./data` | Where `parley.db` lives |
-| `PARLEY_STORE` | `sqlite` | `sqlite` or `json` |
-| `PARLEY_METERED` | off | Enforce plan message-credit limits |
+| `DATABASE_URL` | none | Postgres connection string. Empty: embedded PGlite under `PARLEY_DATA_DIR` |
+| `DATABASE_MIGRATION_URL` | `DATABASE_URL` | Direct/session connection used by `npm run db:migrate` |
+| `PARLEY_AUTO_MIGRATE` | off | Also run migrations when a production server boots |
+| `PUBLIC_URL` | Vercel production domain | Public HTTPS address (needed for channels) |
+| `TRUST_PROXY` | off | Set `1` behind your own reverse proxy |
+| `CRON_SECRET` | none | Protects `/api/cron/*` |
+| `PARLEY_DATA_DIR` | `./data` | Where the embedded database lives |
+| `PARLEY_SIGNUPS` | off | Let anyone sign up at `/signup` (hosted SaaS) |
+| `PARLEY_METERED` | on | Enforce plan message-credit limits (`0` = unlimited) |
+| `PARLEY_SELF_HOSTED` | off | Allow plan changes and credits without Stripe in production |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_<PLAN>`, `STRIPE_CREDIT_PRICE_PER_1000` | none | Optional paid plans, top-ups, auto-recharge |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | none | Optional single sign-on (Okta, Entra ID, Google Workspace…) |
 | `PARLEY_DEMO_AGENT` | first agent | Agent shown in the landing-page demo bubble |
@@ -195,39 +189,52 @@ All settings live in `.env` (see `.env.example` for the full commented list).
 
 ```
 parley/
-├── server.js               HTTP server: routing, security headers, CSRF, workspaces, widget CSP
-├── lib/
-│   ├── engine.js           One conversation turn (shared by every channel)
-│   ├── ai/                 gemini.js · claude.js agent loops (streaming + tool calls) · index.js provider switch
-│   ├── actions.js          Actions/tools the AI can call + rich UI blocks
-│   ├── helpdesk.js         Messages, handoff, routing, schedules, leads, CSAT
-│   ├── integrations/       helpdesks.js: Zendesk, Freshdesk, HubSpot, Salesforce, Intercom, Zoho, Gorgias, Help Scout, Odoo
-│   ├── channels/           slack · meta (WhatsApp/Messenger/Instagram) · telegram · twilio (voice/SMS) · email
-│   ├── knowledge.js        Importers + website crawler · retrieval.js: chunking + BM25 search
-│   ├── quality.js          Tests, simulations, AI judge, suggestions · analytics.js · backstage.js
-│   ├── auth.js             Users, sessions, roles, API keys, SSO · platform.js: audit, webhooks, billing, safe fetch
-│   ├── store.js            Storage (SQLite by default) · models.js: defaults & migrations · jobs.js: background jobs
-│   └── mcp.js              MCP server
-├── routes/                 auth.js · dashboard.js · public.js (widget) · v1.js (REST API)
-├── public/                 index.html (landing) · app.html + js/app/* (dashboard) · widget.html + js/widget.js · embed.js
-└── tests/                  End-to-end tests with mocked third-party APIs
+├── src/
+│   ├── app/                    Next.js App Router
+│   │   ├── (site)/             Marketing pages, login, setup, signup, invites (server-rendered)
+│   │   ├── (dashboard)/app/    Dashboard: inbox, leads, analytics, backstage, settings, agents/[id]/[tab]
+│   │   ├── (widget)/widget/    The chat widget page (loaded in an iframe by embed.js)
+│   │   ├── api/[...path]       All JSON APIs (dashboard, public widget, REST v1) · api/cron/[job]
+│   │   ├── channels/[...path]  Channel webhooks (Slack, Meta, Telegram, Twilio, email)
+│   │   └── mcp · webhooks/stripe · auth/sso · sitemap.xml · robots.txt · llms.txt
+│   ├── proxy.ts                Widget CSP frame-ancestors from each agent's allowed domains
+│   ├── server/                 Backend (server-only)
+│   │   ├── dispatch.ts         Router: auth, CSRF, workspace resolution, error handling
+│   │   ├── engine.ts           One conversation turn (shared by every channel)
+│   │   ├── ai/                 gemini.ts · claude.ts agent loops (streaming + tool calls) · index.ts
+│   │   ├── actions.ts          Actions/tools the AI can call + rich UI blocks
+│   │   ├── helpdesk.ts         Messages, handoff, routing, schedules, leads, CSAT
+│   │   ├── integrations/       9 external helpdesks
+│   │   ├── channels/           slack · meta · telegram · twilio · email
+│   │   ├── knowledge.ts · retrieval.ts · quality.ts · analytics.ts · backstage.ts · jobs.ts · mcp.ts
+│   │   ├── auth.ts · platform.ts (audit, webhooks, billing, safeFetch) · limits.ts (rate limits)
+│   │   ├── db/                 Drizzle schema + client (Postgres or PGlite) · repo.ts: queries
+│   │   └── routes/             auth · dashboard · public · v1
+│   ├── components/             dashboard/* and widget/* (React client components)
+│   ├── site/                   Marketing page content and chrome
+│   └── styles/                 Tailwind entry points + the design system (tokens, components)
+├── drizzle/                    SQL migrations (npm run db:generate after changing the schema)
+├── public/                     embed.js, favicon, static site images
+└── tests/                      Vitest: end-to-end tests with mocked third-party APIs
 ```
-
-No build step and no framework: plain Node.js ES modules on the server and vanilla JS in the browser. Dependencies: `@anthropic-ai/sdk`, `@google/genai`, `unpdf`, `mammoth`, `imapflow`, `nodemailer`, `mailparser`.
 
 ---
 
 ## 9. Running the tests
 
-The tests run against a local server with **mocked** Slack/Meta/Telegram/Twilio/Calendly/Stripe/helpdesk APIs, so no real accounts are needed. Exact commands are at the top of each file:
+```bash
+npm test          # Vitest: end-to-end + unit tests (about 20 seconds)
+npm run typecheck
+npm run lint
+```
+
+`npm test` starts **mocked** Slack/Meta/Telegram/Twilio/Calendly/Stripe/helpdesk APIs on port 4398 and a throwaway Parley server on port 4397 (its own temporary database and `.next-test` build folder, demo mode), so no real accounts or keys are needed and your `data/` folder is never touched.
 
 | File | Covers |
 |---|---|
-| `tests/channels.e2e.mjs` | Slack, WhatsApp, Messenger, Telegram, voice, SMS, email, webhooks, human replies (needs an AI key) |
-| `tests/extras.e2e.mjs` | 9 helpdesk integrations, outbound calls, top-ups, auto-recharge, SQLite (demo mode, fast) |
-| `tests/extras.unit.mjs` | Calendly slots, Stripe auto-recharge |
-
-Always start: `node tests/mock-platforms.cjs` (listens on :4398), then a test server on :4399 with its own temporary `PARLEY_DATA_DIR`.
+| `tests/channels.e2e.test.ts` | Slack, WhatsApp, Messenger, Telegram, voice (incl. transfer), SMS, email, human replies, signed webhooks |
+| `tests/extras.e2e.test.ts` | 9 helpdesk integrations, outbound calls, top-ups, auto-recharge, storage |
+| `tests/extras.unit.test.ts` | Calendly slots, Stripe-charged auto-recharge |
 
 ---
 
@@ -235,14 +242,14 @@ Always start: `node tests/mock-platforms.cjs` (listens on :4398), then a test se
 
 | Problem | Fix |
 |---|---|
-| `Unknown option --env-file-if-exists` / `node:sqlite` not found | Update Node to 22.9+ (`node -v`) |
+| Install or build errors | Update Node to 22.11+ (`node -v`), then `rm -rf node_modules && npm install` |
 | "Demo mode" in the dashboard | No valid AI key in `.env`, or you didn't restart after editing it |
 | Replies are slow or "a lot of questions right now" | Gemini free tier is busy; it falls back automatically. Use a paid key for production |
-| Port 4321 already in use | Set `PORT=4322` in `.env` |
+| Port 4321 already in use | Run `npx next dev -p 4322` |
+| `DATABASE_URL is not set` during a Vercel build | Add your Supabase connection strings in the Vercel project settings |
 | Channel webhooks never arrive | `PUBLIC_URL` must be a public **HTTPS** address the platform can reach |
 | Widget doesn't show on my site | Check *Channels → Website → Security → Allowed domains* and the browser console |
-| Forgot the owner password | Stop Parley, delete `data/` (removes all data) and set up again, or ask another owner to invite you |
-| `ExperimentalWarning: SQLite` in logs | Harmless; Node marks built-in SQLite as experimental |
+| Forgot the owner password | Ask another owner to invite you again, or (local embedded database only) stop the server, delete `data/` (removes all data) and set up again |
 
 ---
 
@@ -254,15 +261,16 @@ This repo includes a **`CLAUDE.md`** that explains the architecture, conventions
 2. Clone the repo and open the folder in Claude Code.
 3. Ask, for example:
    * *"Read CLAUDE.md and README.md, then set this project up and run it for me."*
-   * *"Add a Discord channel following the pattern in lib/channels/telegram.js."*
-   * *"Deploy this to a VPS with Caddy and pm2 using section 4 of the README."*
+   * *"Add a Discord channel following the pattern in src/server/channels/telegram.ts."*
+   * *"Deploy this to Vercel with Supabase using section 4 of the README."*
 
 Claude will need *you* to paste API keys into `.env` yourself. Never paste keys into chat or commit them.
 
 ---
 
 ### Before going to production
-* Run behind HTTPS with `PUBLIC_URL`, `HOST=0.0.0.0`, `TRUST_PROXY=1`, and back up `data/parley.db`.
-* SQLite + in-memory data suits **one server**. Several servers behind a load balancer would need a shared database (e.g. Postgres) in `lib/store.js`.
+* Use Postgres (`DATABASE_URL`) and turn on Supabase's daily backups / point-in-time recovery.
+* State that must hold across instances (sessions, rate limits, webhook de-duplication, live events) lives in Postgres, so Parley scales horizontally on Vercel.
+* Row Level Security is enabled on every table with no policies: Supabase's anon/authenticated keys can't read anything; the app connects as the table owner.
 * Each channel needs its own provider account (Meta app review for WhatsApp/Messenger/Instagram, a Slack app, a Twilio number, a mailbox).
 * Compliance certifications (SOC 2, HIPAA…) belong to your organisation and hosting, not to this code.

@@ -1,24 +1,60 @@
 {
   "name": "parley",
-  "version": "0.1.0",
-  "description": "Parley: self-hosted AI customer-support agents with actions, helpdesk and omnichannel deployment.",
+  "version": "1.0.0",
+  "description": "Parley: AI customer-support agents with actions, helpdesk and omnichannel deployment.",
   "private": true,
   "type": "module",
-  "main": "server.js",
-  "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
-    "dev": "node --env-file-if-exists=.env --watch server.js"
-  },
   "engines": {
-    "node": ">=22.9"
+    "node": ">=22.11"
+  },
+  "scripts": {
+    "dev": "next dev --turbopack -p 4321",
+    "build": "next build",
+    "start": "next start -p 4321",
+    "vercel-build": "npm run db:migrate && next build",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "latest",
-    "@google/genai": "^3.6.1",
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@google/genai": "^3.7.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
     "imapflow": "^2.12.2",
-    "mailparser": "^3.15.1",
+    "lucide-react": "^1.87.0",
+    "mailparser": "^3.15.2",
     "mammoth": "^1.13.0",
-    "nodemailer": "^10.6.2",
-    "unpdf": "^2.2.3"
+    "next": "^16.5.0",
+    "nodemailer": "^10.6.3",
+    "postgres": "^4.2.0",
+    "radix-ui": "^1.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "unpdf": "^2.2.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^22.20.7",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }
