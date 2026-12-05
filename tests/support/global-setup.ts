@@ -61,8 +61,9 @@ export default async function setup(project: TestProject) {
     PARLEY_TEST_API_BASE: `${mockBase}/x`,
     NEXT_TELEMETRY_DISABLED: "1",
   };
-  const next = path.join(process.cwd(), "node_modules", ".bin", "next");
-  const child = spawn(next, ["dev", "--turbopack", "-p", String(SERVER_PORT), "-H", "127.0.0.1"], { env, stdio: ["ignore", "pipe", "pipe"] });
+  // Run Next's CLI through Node: node_modules/.bin/next is a shell shim (next.cmd on Windows) that spawn() can't start directly.
+  const next = path.join(process.cwd(), "node_modules", "next", "dist", "bin", "next");
+  const child = spawn(process.execPath, [next, "dev", "--turbopack", "-p", String(SERVER_PORT), "-H", "127.0.0.1"], { env, stdio: ["ignore", "pipe", "pipe"] });
   const output: string[] = [];
   child.stdout?.on("data", (d) => output.push(String(d)));
   child.stderr?.on("data", (d) => output.push(String(d)));
