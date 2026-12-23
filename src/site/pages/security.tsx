@@ -1,4 +1,3 @@
-// Generated from the original server-rendered page; edit freely.
 import type { PageProps } from "../types";
 
 export default function SecurityPage({ act }: PageProps) {
@@ -30,8 +29,8 @@ export default function SecurityPage({ act }: PageProps) {
         </div>
       </section><section className="qa" id="questions">
         <div className="container qa-grid">
-          <h2>Before you spend a credit</h2>
-          <div className="qa-list"><details className="qa-item"><summary><h3>Is Parley SOC 2 or HIPAA certified?</h3></summary><div className="qa-answer"><p>Certifications belong to the company running the service. Parley’s status here is not yet published; ask the team on the contact page.</p></div></details><details className="qa-item"><summary><h3>Does Parley support single sign-on?</h3></summary><div className="qa-answer"><p>Yes. Any OpenID Connect provider works, including Okta, Microsoft Entra ID and Google Workspace.</p></div></details><details className="qa-item"><summary><h3>Can I delete conversations automatically?</h3></summary><div className="qa-answer"><p>Yes. Set a retention period per workspace and older conversations are deleted on schedule.</p></div></details></div>
+          <h2>Good questions</h2>
+          <div className="qa-list"><details className="qa-item"><summary><h3>Is Beyond SOC 2 or HIPAA certified?</h3></summary><div className="qa-answer"><p>Certifications belong to the company running the service. Beyond’s status here is not yet published; ask the team on the contact page.</p></div></details><details className="qa-item"><summary><h3>Does Beyond support single sign-on?</h3></summary><div className="qa-answer"><p>Yes. Any OpenID Connect provider works, including Okta, Microsoft Entra ID and Google Workspace.</p></div></details><details className="qa-item"><summary><h3>Can I delete conversations automatically?</h3></summary><div className="qa-answer"><p>Yes. Set a retention period per workspace and older conversations are deleted on schedule.</p></div></details></div>
         </div>
       </section><section className="close board">
         <div className="container close-grid">

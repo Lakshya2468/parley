@@ -1,9 +1,9 @@
 "use client";
-// Site behaviour: theme toggle, mega menu, drawer, tabs, the pinned run, the live agent, forms.
+// Site behaviour: theme toggle, mega menu, drawer, tabs, the film, the live agent, forms.
 import { useEffect } from "react";
 
 declare global {
-  interface Window { Parley?: { __loaded?: boolean; open?: () => void; close?: () => void; q?: unknown[] } }
+  interface Window { Beyond?: { __loaded?: boolean; open?: () => void; close?: () => void; q?: unknown[] } }
 }
 
 export function SiteScripts({ home = false }: { home?: boolean }) {
@@ -21,7 +21,7 @@ export function SiteScripts({ home = false }: { home?: boolean }) {
     $$("[data-mode-toggle]").forEach((b) => on(b, "click", () => {
       const next = isDark() ? "light" : "dark";
       root.dataset.mode = next;
-      try { localStorage.setItem("parley:mode", next); } catch {}
+      try { localStorage.setItem("beyond:mode", next); } catch {}
       labelToggles();
     }));
     on(dark, "change", labelToggles);
@@ -95,7 +95,7 @@ export function SiteScripts({ home = false }: { home?: boolean }) {
       tabs.forEach((t, i) => {
         on(t, "click", () => select(t));
         on(t, "keydown", (e: KeyboardEvent) => {
-          const d = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[e.key];
+          const d = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 } as Record<string, number>)[e.key];
           if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
           if (e.key === "Home") { e.preventDefault(); select(tabs[0], true); }
           if (e.key === "End") { e.preventDefault(); select(tabs[tabs.length - 1], true); }
@@ -104,29 +104,21 @@ export function SiteScripts({ home = false }: { home?: boolean }) {
       if (tabs.length) select(tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0]);
     });
 
-    // ---- Pinned run: the screenshot on the right follows the step being read.
-    const stage = document.querySelector("[data-run-stage]");
-    if (stage) {
-      const steps = $$("[data-run-step]");
-      const shots = $$(".shot", stage);
-      const show = (i: number) => {
-        shots.forEach((s, j) => s.classList.toggle("is-active", i === j));
-        steps.forEach((s, j) => s.classList.toggle("is-active", i === j));
-      };
-      show(0);
-      const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && show(steps.indexOf(e.target as HTMLElement))), { rootMargin: "-45% 0px -45% 0px" });
-      steps.forEach((s) => io.observe(s));
-      cleanups.push(() => io.disconnect());
-    }
+    // ---- The film: one large button starts it, then the browser's own controls take over.
+    $$("[data-film]").forEach((film) => {
+      const video = film.querySelector("video")!, play = film.querySelector<HTMLElement>("[data-film-play]")!;
+      video.controls = false;
+      on(play, "click", () => { video.controls = true; film.classList.add("is-on"); video.focus(); video.play().catch(() => {}); });
+    });
 
-    // ---- The live agent: loads Parley's own chat bubble on demand (or on idle on the home page).
+    // ---- The live agent: loads Beyond's own chat bubble on demand (or on idle on the home page).
     let agentState = "idle";
     const agentButtons = $$("[data-ask-agent]");
     const status = document.querySelector("[data-agent-status]");
     const say = (msg: string) => { if (status) status.textContent = msg; };
     const unavailable = "The live agent is not available right now. Try again in a minute, or use the contact page.";
     function loadAgent(openAfter: boolean) {
-      if (window.Parley?.__loaded) { if (openAfter) window.Parley.open?.(); return; }
+      if (window.Beyond?.__loaded) { if (openAfter) window.Beyond.open?.(); return; }
       if (agentState === "loading") return;
       agentState = "loading";
       agentButtons.forEach((b) => b.setAttribute("aria-busy", "true"));
@@ -137,7 +129,7 @@ export function SiteScripts({ home = false }: { home?: boolean }) {
           if (!agentId) throw new Error("none");
           const s = document.createElement("script");
           s.src = "/embed.js"; s.dataset.agent = agentId; s.defer = true;
-          s.onload = () => { agentState = "ready"; clearTimeout(slow); say(""); agentButtons.forEach((b) => b.removeAttribute("aria-busy")); if (openAfter) window.Parley?.open?.(); };
+          s.onload = () => { agentState = "ready"; clearTimeout(slow); say(""); agentButtons.forEach((b) => b.removeAttribute("aria-busy")); if (openAfter) window.Beyond?.open?.(); };
           s.onerror = fail;
           document.body.appendChild(s);
         })

@@ -1,4 +1,5 @@
 // Cross-cutting services: audit log, outgoing webhooks, plans & credits, safe outbound fetch, PII redaction.
+import { env } from "./env";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -16,7 +17,7 @@ export async function audit(ctx: AuditCtx, action: string, target: string | null
       id: newId("aud"), workspaceId: ctx.workspace?.id || ctx.workspaceId || null, userId: ctx.user?.id || null, apiKeyId: ctx.apiKey?.id || null,
       action, target, meta: meta ? JSON.parse(JSON.stringify(meta)) : null, ip: ctx.ip || null,
     });
-  } catch (e) { console.warn("[parley] audit write failed:", errMsg(e)); }
+  } catch (e) { console.warn("[beyond] audit write failed:", errMsg(e)); }
 }
 
 // ---------- outgoing webhooks ----------
@@ -28,6 +29,10 @@ export const WEBHOOK_EVENTS: Record<string, string> = {
   "lead.created": "A lead was captured",
   "csat.submitted": "A visitor rated a conversation",
   "action.executed": "An agent action ran",
+  "promise.created": "Someone promised a customer something",
+  "promise.kept": "A promise was kept",
+  "promise.broken": "A promise passed its deadline",
+  "meeting.booked": "A meeting was booked, moved or cancelled",
 };
 
 /** Fire webhooks for an event (in the background; never blocks the caller). */
@@ -56,7 +61,7 @@ async function deliver(hook: typeof T.webhooks.$inferSelect, payload: { type: st
     await assertPublicUrl(hook.url);
     const r = await fetch(hook.url, {
       method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "Parley-Webhooks/1.0", "x-parley-event": payload.type, "x-parley-signature": `t=${ts},v1=${sig}` },
+      headers: { "content-type": "application/json", "user-agent": "Beyond-Webhooks/1.0", "x-beyond-event": payload.type, "x-beyond-signature": `t=${ts},v1=${sig}`, "x-parley-event": payload.type, "x-parley-signature": `t=${ts},v1=${sig}` },
       body, signal: AbortSignal.timeout(10000), redirect: "manual",
     });
     status = r.status;
@@ -75,11 +80,11 @@ export const PLANS: Record<string, Plan> = {
   pro: { name: "Pro", price: 500, credits: 40000, agents: 20, members: 10, whiteLabel: true },
   enterprise: { name: "Enterprise", price: null, credits: 1_000_000, agents: 1000, members: 1000, whiteLabel: true },
 };
-/** Hosted (SaaS) installs meter usage. Self-hosters can turn it off with PARLEY_METERED=0. */
-export const METERED = process.env.PARLEY_METERED !== "0";
+/** Hosted (SaaS) installs meter usage. Self-hosters can turn it off with BEYOND_METERED=0. */
+export const METERED = env("METERED") !== "0";
 export const stripeEnabled = () => !!process.env.STRIPE_SECRET_KEY;
 /** Without Stripe, plan changes and top-ups are free. Only allowed outside production or when self-hosting. */
-export const freeBillingAllowed = () => !stripeEnabled() && (process.env.NODE_ENV !== "production" || process.env.PARLEY_SELF_HOSTED === "1" || !METERED);
+export const freeBillingAllowed = () => !stripeEnabled() && (process.env.NODE_ENV !== "production" || env("SELF_HOSTED") === "1" || !METERED);
 
 const PERIOD_MS = 30 * 864e5;
 const DEFAULT_AR: AutoRecharge = { enabled: false, threshold: 100, credits: 1000, maxPerMonth: 3 };
@@ -154,7 +159,7 @@ export async function recharge(ws: Workspace, creditsIn: number, reason = "auto"
       const pm = pms.data?.[0]?.id;
       if (!pm) throw new Error("No saved card on file.");
       entry.amountCents = creditPrice(credits);
-      const pi = await stripeApi("payment_intents", { amount: String(entry.amountCents), currency: "usd", customer: ws.stripeCustomer, payment_method: pm, off_session: "true", confirm: "true", description: `Parley credits: ${credits}`, "metadata[workspaceId]": ws.id, "metadata[credits]": String(credits) });
+      const pi = await stripeApi("payment_intents", { amount: String(entry.amountCents), currency: "usd", customer: ws.stripeCustomer, payment_method: pm, off_session: "true", confirm: "true", description: `Beyond credits: ${credits}`, "metadata[workspaceId]": ws.id, "metadata[credits]": String(credits) });
       entry.stripeId = pi.id;
       entry.ok = pi.status === "succeeded";
       if (!entry.ok) entry.error = `Payment ${pi.status}`;
@@ -195,22 +200,29 @@ export async function planAllows(ws: Workspace, what: "agent" | "member" | "whit
 }
 
 // ---------- safe outbound HTTP (blocks requests to private networks) ----------
-function privateIp(ip: string) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const v = ip.toLowerCase();
-  return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80") || v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168.") || v.startsWith("::ffff:169.254.");
+const blocked = new net.BlockList();
+for (const [addr, bits] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24],
+  ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
+] as const) blocked.addSubnet(addr, bits, "ipv4");
+// Includes the ranges that wrap IPv4 addresses: mapped (::ffff:0:0), NAT64 (64:ff9b::) and 6to4 (2002::).
+for (const [addr, bits] of [["::", 96], ["::ffff:0:0", 96], ["64:ff9b::", 96], ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8], ["2001:db8::", 32]] as const) blocked.addSubnet(addr, bits, "ipv6");
+export function privateIp(ip: string) {
+  const v = net.isIP(ip);
+  return !v || blocked.check(ip, v === 6 ? "ipv6" : "ipv4");
 }
 export async function assertPublicUrl(url: string) {
   const u = new URL(url);
   if (!/^https?:$/.test(u.protocol)) throw new Error("Only http(s) URLs are allowed");
-  if (process.env.PARLEY_ALLOW_PRIVATE_URLS === "1") return u;
-  const host = u.hostname.replace(/^\[|\]$/g, "");
-  const ips = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map((r) => r.address);
-  if (!ips.length || ips.some(privateIp)) throw new Error(`Refusing to call a private/internal address (${u.hostname})`);
+  if (env("ALLOW_PRIVATE_URLS") === "1") return u;
+  await assertPublicHost(u.hostname.replace(/^\[|\]$/g, ""));
   return u;
+}
+/** For mail servers and other hosts that aren't URLs. */
+export async function assertPublicHost(host: string) {
+  if (env("ALLOW_PRIVATE_URLS") === "1") return;
+  const ips = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map((r) => r.address);
+  if (!ips.length || ips.some(privateIp)) throw new Error(`Refusing to call a private/internal address (${host})`);
 }
 export type SafeFetchOpts = RequestInit & { timeout?: number; hops?: number };
 export async function safeFetch(url: string, opts: SafeFetchOpts = {}): Promise<Response> {
@@ -220,9 +232,30 @@ export async function safeFetch(url: string, opts: SafeFetchOpts = {}): Promise<
   const loc = r.headers.get("location");
   if (r.status >= 300 && r.status < 400 && loc && hops < 4) {
     const method = r.status === 303 ? "GET" : init.method;
-    return safeFetch(new URL(loc, url).toString(), { ...opts, method, body: method === "GET" ? undefined : init.body, hops: hops + 1 });
+    const next = new URL(loc, url);
+    const headers = new Headers(init.headers);
+    // Never hand credentials to a different site than the one they were meant for.
+    if (next.origin !== new URL(url).origin) {
+      for (const h of [...headers.keys()]) if (!["accept", "accept-language", "content-type", "user-agent"].includes(h)) headers.delete(h);
+    }
+    return safeFetch(next.toString(), { ...opts, headers, method, body: method === "GET" ? undefined : init.body, hops: hops + 1 });
   }
   return r;
+}
+
+/** Read a response as text, giving up after `max` bytes so a huge page can't exhaust memory. */
+export async function readText(r: Response, max = 3_000_000) {
+  if (!r.body) return "";
+  const reader = r.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); size += value.length;
+    if (size >= max) { await reader.cancel().catch(() => {}); break; }
+  }
+  return Buffer.concat(parts).subarray(0, max).toString("utf8");
 }
 
 // ---------- PII redaction ----------

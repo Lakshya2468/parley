@@ -3,6 +3,7 @@
   "buildCommand": "npm run vercel-build",
   "crons": [
     { "path": "/api/cron/email-poll", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/promises", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/hourly", "schedule": "7 * * * *" }
   ]
 }

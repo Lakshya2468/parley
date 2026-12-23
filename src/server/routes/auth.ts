@@ -1,6 +1,7 @@
 // Accounts: first-run setup, sign-up, login, invites, SSO, profile, workspaces.
+import { env } from "../env";
 import crypto from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import * as A from "../auth";
 import * as AI from "../ai";
 import { json, fail, redirect, type Router, type Ctx } from "../http";
@@ -8,24 +9,26 @@ import { rateLimit } from "../limits";
 import { newWorkspace, newAgent, workspaceView } from "../models";
 import { audit, PLANS, creditStatus, planAllows } from "../platform";
 import { addSource } from "../knowledge";
+import { notifyEmail, mailConfigured } from "../mail";
+import { background } from "../background";
 import { db, T, countUsers, getWorkspace, membership, membershipsOf, userByEmail, patchUser, insertAgent, type User, type Workspace } from "../repo";
 import { newId, now, sha256, publicBase } from "../util";
 
 export const baseUrl = () => publicBase();
-export const signupsOpen = () => process.env.PARLEY_SIGNUPS === "1";
+export const signupsOpen = () => env("SIGNUPS") === "1";
 
 export async function seedAgent(ws: Workspace) {
-  const row = newAgent(ws.id, { name: "Parley Guide" });
+  const row = newAgent(ws.id, { name: "Beyond Guide" });
   Object.assign(row.appearance, {
-    displayName: "Parley Guide",
-    welcome: "Hi! I'm the Parley guide. Ask me how Parley works, pricing, or how to embed an agent.",
-    starters: ["How do I add Parley to my site?", "What can I train it on?", "Can I talk to a human?"],
+    displayName: "Beyond Guide",
+    welcome: "Hi! I'm the Beyond guide. Ask me how Beyond works, pricing, or how to embed an agent.",
+    starters: ["How do I add Beyond to my site?", "What can I train it on?", "Can I talk to a human?"],
     bubbleLabel: "Questions? Ask me",
   });
   const a = await insertAgent(row);
   const qa = [
-    ["How do I add Parley to my website?", "Open your agent, go to **Channels → Website** and copy the script tag. Paste it before `</body>` on any page. A chat bubble appears in the corner."],
-    ["How much does Parley cost?", "Parley is free to self-host. You only pay for the AI provider's API usage, and Gemini has a free tier."],
+    ["How do I add Beyond to my website?", "Open your agent, go to **Channels → Website** and copy the script tag. Paste it before `</body>` on any page. A chat bubble appears in the corner."],
+    ["How much does Beyond cost?", "Beyond is free to self-host. You only pay for the AI provider's API usage, and Gemini has a free tier."],
     ["What can I train an agent on?", "Pasted text, files (PDF, Word, Markdown, CSV, HTML), single web pages, whole websites via crawl, Notion pages, and hand-written Q&A pairs."],
     ["Does the agent make things up?", "With **Strict knowledge** on, the agent only answers from your content and says when it doesn't know."],
     ["Can the agent take actions?", "Yes: hand off to a human, capture leads, book meetings, call your own APIs, look up Shopify orders, manage Stripe subscriptions and more, with confirmation for risky steps."],
@@ -58,7 +61,7 @@ export function mount(r: Router) {
       return json({ user: null, needsSetup, ssoConfigured: A.ssoConfigured(), signupsOpen: signupsOpen() });
     }
     const mems = await membershipsOf(ctx.user.id);
-    const wss = mems.length ? await db().select({ id: T.workspaces.id, name: T.workspaces.name }).from(T.workspaces) : [];
+    const wss = mems.length ? await db().select({ id: T.workspaces.id, name: T.workspaces.name }).from(T.workspaces).where(inArray(T.workspaces.id, mems.map((m) => m.workspaceId))) : [];
     const names = new Map(wss.map((w) => [w.id, w.name]));
     const workspaces = mems.filter((m) => names.has(m.workspaceId)).map((m) => ({ id: m.workspaceId, name: names.get(m.workspaceId), role: m.role }));
     const ws = ctx.workspace;
@@ -83,7 +86,7 @@ export function mount(r: Router) {
     return json({ ok: true, workspaceId: ws.id });
   });
 
-  // Self-serve sign-up (hosted deployments). Off unless PARLEY_SIGNUPS=1.
+  // Self-serve sign-up (hosted deployments). Off unless BEYOND_SIGNUPS=1.
   r.post("/api/auth/signup", async (ctx) => {
     if (!(await rateLimit(`signup:${ctx.ip}`, 5, 10 * 60_000))) fail(429, "Too many sign-ups from this network. Try again later.");
     const first = (await countUsers()) === 0;
@@ -105,6 +108,34 @@ export function mount(r: Router) {
     if (!user || !(await A.verifyPassword(String(b.password || ""), user.passwordHash))) fail(401, "Email or password is incorrect.");
     await A.startSession(ctx, user);
     for (const m of await membershipsOf(user.id)) await audit({ ip: ctx.ip, user, workspaceId: m.workspaceId }, "auth.login");
+    return json({ ok: true });
+  });
+
+  // Always answers the same way, so it can't be used to find out who has an account.
+  r.post("/api/auth/forgot", async (ctx) => {
+    const email = String((await ctx.body()).email || "").trim().toLowerCase();
+    if (!A.validEmail(email)) fail(400, "Enter a valid email address.");
+    if (!mailConfigured()) fail(503, "This server can't send email yet. Ask your workspace owner for a new invite link.");
+    if (!(await rateLimit(`forgot:${ctx.ip}`, 10, 10 * 60_000)) || !(await rateLimit(`forgot-email:${email}`, 3, 10 * 60_000))) fail(429, "Too many attempts. Wait a few minutes and try again.");
+    background(async () => {
+      const user = await userByEmail(email);
+      if (!user) return;
+      const token = crypto.randomBytes(32).toString("hex");
+      await db().delete(T.authTokens).where(and(eq(T.authTokens.userId, user.id), eq(T.authTokens.kind, "reset")));
+      await db().insert(T.authTokens).values({ id: newId("atk"), userId: user.id, kind: "reset", tokenHash: sha256(token), expiresAt: new Date(Date.now() + 60 * 60_000).toISOString() });
+      await notifyEmail(email, "Reset your Beyond password", `Someone asked to reset the password for this account.\n\nChoose a new password (the link works once, for one hour):\n${baseUrl()}/reset/${token}\n\nIf this wasn't you, ignore this email. Your password hasn't changed.`);
+    }, "password reset");
+    return json({ ok: true });
+  });
+  r.post("/api/auth/reset", async (ctx) => {
+    if (!(await rateLimit(`reset:${ctx.ip}`, 10, 10 * 60_000))) fail(429, "Too many attempts. Wait a few minutes and try again.");
+    const b = await ctx.body();
+    A.validatePassword(b.password);
+    const [t] = await db().delete(T.authTokens).where(and(eq(T.authTokens.tokenHash, sha256(String(b.token || ""))), eq(T.authTokens.kind, "reset"), gt(T.authTokens.expiresAt, now()))).returning();
+    if (!t) fail(400, "This reset link has expired or was already used. Ask for a new one.");
+    await db().update(T.users).set({ passwordHash: await A.hashPassword(b.password) }).where(eq(T.users.id, t.userId));
+    await db().delete(T.sessions).where(eq(T.sessions.userId, t.userId));
+    await audit({ ip: ctx.ip, workspaceId: null }, "auth.password_reset", t.userId);
     return json({ ok: true });
   });
 
@@ -149,11 +180,14 @@ export function mount(r: Router) {
     const role = String(b.role || "member");
     if (!A.BUILTIN_ROLES[role] && !ctx.workspace.customRoles.some((c) => c.id === role)) fail(400, "Unknown role.");
     if (role === "owner" && ctx.member.role !== "owner") fail(403, "Only owners can invite owners.");
+    if (!A.canGrant(ctx, role)) fail(403, "You can't invite someone with more access than your own.");
     const token = crypto.randomBytes(20).toString("hex");
     const inv = { id: newId("inv"), workspaceId: ctx.workspace.id, email, role, tokenHash: sha256(token), invitedBy: ctx.user.id, createdAt: now(), expiresAt: new Date(Date.now() + 14 * 864e5).toISOString() };
     await db().insert(T.invites).values(inv);
     await audit(ctx, "member.invite", email, { role });
-    return json({ id: inv.id, link: `${baseUrl()}/invite/${token}` });
+    const link = `${baseUrl()}/invite/${token}`;
+    const emailed = await notifyEmail(email, `Join ${ctx.workspace.name} on Beyond`, `${ctx.user.name} invited you to ${ctx.workspace.name}.\n\nAccept the invite (it expires in 14 days):\n${link}`);
+    return json({ id: inv.id, link, emailed });
   });
   r.get("/api/invites/:token", async (ctx) => {
     const inv = await findInvite(ctx.params.token);
@@ -176,6 +210,8 @@ export function mount(r: Router) {
     }
     if (user.email !== inv.email) fail(403, `This invite is for ${inv.email}. Sign out and accept it with that account.`);
     if (!(await membership(user.id, inv.workspaceId))) {
+      const target = await getWorkspace(inv.workspaceId);
+      if (target && !(await planAllows(target, "member"))) fail(402, "This workspace has reached its member limit. Ask the person who invited you to upgrade.");
       await db().insert(T.members).values({ id: newId("mem"), workspaceId: inv.workspaceId, userId: user.id, role: inv.role, createdAt: now() }).onConflictDoNothing();
     }
     await db().delete(T.invites).where(eq(T.invites.id, inv.id));
@@ -194,11 +230,12 @@ export function mount(r: Router) {
       let user = await userByEmail(id.email);
       const domain = id.email.split("@")[1];
       if (!user) {
-        const all = await db().select().from(T.workspaces);
-        const ws = all.find((w) => w.sso?.enabled && w.sso.allowedDomain?.toLowerCase() === domain);
-        if (!ws) throw new Error(`No workspace allows sign-in for @${domain}. Ask an admin to invite you.`);
+        const [ws] = await db().select().from(T.workspaces).where(and(sql`${T.workspaces.sso}->>'enabled' = 'true'`, sql`lower(${T.workspaces.sso}->>'allowedDomain') = ${domain}`)).orderBy(T.workspaces.createdAt).limit(1);
+        const first = (await countUsers()) === 0;
+        if (!ws && !first && !signupsOpen()) throw new Error(`No workspace allows sign-in for @${domain}. Ask an admin to invite you.`);
         user = await A.createUser({ email: id.email, name: id.name, sso: { sub: id.sub } });
-        await db().insert(T.members).values({ id: newId("mem"), workspaceId: ws.id, userId: user.id, role: ws.sso.defaultRole || "member", createdAt: now() });
+        if (ws) await db().insert(T.members).values({ id: newId("mem"), workspaceId: ws.id, userId: user.id, role: ws.sso.defaultRole || "member", createdAt: now() });
+        else await seedAgent(await createWorkspaceFor(user, `${user.name}'s workspace`));
       } else if (!user.sso) {
         await patchUser(user, { sso: { sub: id.sub } });
       }

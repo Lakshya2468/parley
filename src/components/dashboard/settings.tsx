@@ -16,7 +16,7 @@ export function Settings({ section }: { section: string }) {
   return (
     <>
       <header className="top">
-        <div className="top-row"><h1 className="serif">Settings</h1></div>
+        <div className="top-row"><h1 className="display">Settings</h1></div>
         <nav className="tabs">{allowed.map(([k, l]) => <Link key={k} className={`tab ${k === sec ? "active" : ""}`} href={`/app/settings/${k}`}>{l}</Link>)}</nav>
       </header>
       <section className="page" id="page"><View key={sec} /></section>
@@ -64,7 +64,7 @@ function General() {
     <div className="stack narrow" ref={root}>
       <div className="card card-pad stack"><h2>Workspace</h2><Field label="Name"><Input k="name" value={w.name} /></Field></div>
       <div className="card card-pad stack"><h2>Branding</h2>
-        <Toggle k="whiteLabel" checked={w.whiteLabel} title="Remove “Powered by Parley”" sub="Show your own brand in the chat footer instead (Standard plan and up when billing is on)." />
+        <Toggle k="whiteLabel" checked={w.whiteLabel} title="Remove “Powered by Beyond”" sub="Show your own brand in the chat footer instead (Standard plan and up when billing is on)." />
         <div className="grid-2 even">
           <Field label="Brand name"><Input k="branding.name" value={w.branding?.name} placeholder="Acme" /></Field>
           <Field label="Brand link"><Input k="branding.url" value={w.branding?.url} placeholder="https://acme.com" /></Field>
@@ -381,17 +381,17 @@ function ApiSection() {
       <div className="card card-pad"><h2>Connect Claude, ChatGPT or any MCP client</h2>
         <p className="sub">Run your customer operation from the AI you already use: ask agents, read and answer tickets, check analytics, add knowledge.</p>
         <div className="grid-2 even">
-          <div><span className="eyebrow">Claude Code</span><div className="code">{`claude mcp add --transport http parley ${o}/mcp \\\n  --header "Authorization: Bearer prl_YOUR_KEY"`}</div></div>
-          <div><span className="eyebrow">Any MCP client (JSON)</span><div className="code">{JSON.stringify({ mcpServers: { parley: { type: "http", url: `${o}/mcp`, headers: { Authorization: "Bearer prl_YOUR_KEY" } } } }, null, 2)}</div></div>
+          <div><span className="eyebrow">Claude Code</span><div className="code">{`claude mcp add --transport http beyond ${o}/mcp \\\n  --header "Authorization: Bearer byd_YOUR_KEY"`}</div></div>
+          <div><span className="eyebrow">Any MCP client (JSON)</span><div className="code">{JSON.stringify({ mcpServers: { beyond: { type: "http", url: `${o}/mcp`, headers: { Authorization: "Bearer byd_YOUR_KEY" } } } }, null, 2)}</div></div>
         </div>
         <p className="hint">Tools: list_agents · ask_agent · list_conversations · get_conversation · reply_to_conversation · set_conversation_status · place_call · list_leads · get_analytics · add_knowledge. Claude.ai and ChatGPT connectors need a public HTTPS URL.</p>
       </div>
       <div className="card card-pad"><h2>REST API</h2>
-        <p className="sub">Base URL <code>{o}/api/v1</code> · Header <code>Authorization: Bearer prl_…</code> · 120 requests/minute per key.</p>
+        <p className="sub">Base URL <code>{o}/api/v1</code> · Header <code>Authorization: Bearer byd_…</code> · 120 requests/minute per key.</p>
         <table className="table api-table"><tbody>
           {API_ROUTES.map(([m, p, d]) => <tr key={m + p}><td><span className={`method ${m.toLowerCase()}`}>{m}</span></td><td className="mono">{p}</td><td>{d}</td></tr>)}
         </tbody></table>
-        <div className="code mt-3">{`curl ${o}/api/v1/chat \\\n  -H "Authorization: Bearer prl_…" -H "Content-Type: application/json" \\\n  -d '{"agentId":"${agentId}","message":"Where is my order 1001?","contact":{"email":"ana@example.com"}}'`}</div>
+        <div className="code mt-3">{`curl ${o}/api/v1/chat \\\n  -H "Authorization: Bearer byd_…" -H "Content-Type: application/json" \\\n  -d '{"agentId":"${agentId}","message":"Where is my order 1001?","contact":{"email":"ana@example.com"}}'`}</div>
       </div>
     </div>
   );
@@ -405,14 +405,14 @@ function Webhooks() {
   if (!data) return null;
   const events: Record<string, string> = catalog.webhookEvents;
   const del = async (id: string) => {
-    if (!(await confirmDialog("Delete endpoint?", "Parley stops sending events to it.", "Delete"))) return;
+    if (!(await confirmDialog("Delete endpoint?", "Beyond stops sending events to it.", "Delete"))) return;
     try { await api("DELETE", `/api/workspace/webhooks/${id}`); reload(); } catch (e) { fail(e); }
   };
   const add = () => modal({
     title: "Add webhook endpoint",
     body: (
       <div className="stack">
-        <Field label="URL"><Input k="url" placeholder="https://yourapp.com/parley-webhook" /></Field>
+        <Field label="URL"><Input k="url" placeholder="https://yourapp.com/beyond-webhook" /></Field>
         <div><label className="label">Events</label>
           <div className="stack gap-1.5">
             <label className="chk"><input type="checkbox" data-ev="*" defaultChecked /> All events</label>
@@ -433,7 +433,7 @@ function Webhooks() {
     <div className="stack">
       <div className="card">
         <div className="card-pad row pb-2.5">
-          <div className="flex-1"><h2>Webhooks</h2><p className="sub m-0">Parley POSTs JSON to your URL when things happen. Verify <code>X-Parley-Signature: t=…,v1=…</code> = HMAC-SHA256(secret, &quot;t.body&quot;). Failed deliveries retry 3 times.</p></div>
+          <div className="flex-1"><h2>Webhooks</h2><p className="sub m-0">Beyond POSTs JSON to your URL when things happen. Verify <code>X-Beyond-Signature: t=…,v1=…</code> = HMAC-SHA256(secret, &quot;t.body&quot;). Failed deliveries retry 3 times.</p></div>
           <button className="btn primary sm" id="newHook" onClick={add}>{ICON.plus} Add endpoint</button>
         </div>
         {data.hooks.length ? data.hooks.map((h) => (
@@ -493,7 +493,7 @@ function Billing() {
       <div className="card card-pad">
         <div className="row">
           <div className="flex-1"><h2>Usage this period</h2>
-            <p className="sub m-0">Each AI reply uses one message credit. {cr.metered ? null : <><b>Metering is off</b> on this self-hosted server, so limits aren&apos;t enforced. Set <code>PARLEY_METERED=1</code> to enforce them.</>}</p>
+            <p className="sub m-0">Each AI reply uses one message credit. {cr.metered ? null : <><b>Metering is off</b> on this self-hosted server, so limits aren&apos;t enforced. Set <code>BEYOND_METERED=1</code> to enforce them.</>}</p>
           </div>
           <span className="pill">{cr.planName} plan</span>
           {cr.stripe && w.hasStripeCustomer ? <button className="btn sm" onClick={portal}>Manage billing</button> : null}
@@ -510,7 +510,7 @@ function Billing() {
               <li>{fmt(p.credits)} message credits</li>
               <li>{p.agents >= 1000 ? "Unlimited" : p.agents} agent{p.agents > 1 ? "s" : ""}</li>
               <li>{p.members >= 1000 ? "Unlimited" : p.members} member{p.members > 1 ? "s" : ""}</li>
-              <li>{p.whiteLabel ? "Remove Parley branding" : "Parley branding"}</li>
+              <li>{p.whiteLabel ? "Remove Beyond branding" : "Beyond branding"}</li>
             </ul>
             {w.plan === k ? <button className="btn" disabled>Current plan</button> : <button className={`btn ${k === "standard" ? "accent" : ""}`} onClick={() => choose(k)}>{p.price === null ? "Switch" : "Choose"}</button>}
           </div>
@@ -520,7 +520,7 @@ function Billing() {
         <div className="card card-pad stack" key={JSON.stringify(cr.autoRecharge)}>
           <h2>Auto-recharge</h2>
           <p className="sub m-0">Top up automatically when credits run low, so your agents never stop answering. {cr.stripe ? `Charged to the card on file at $${(cr.pricePer1000 / 100).toFixed(2)} per 1,000 credits.` : "This server has no Stripe key, so recharges add credits without charging."}</p>
-          <label className="switch"><input type="checkbox" id="arOn" defaultChecked={cr.autoRecharge.enabled} /><div><b>Auto-recharge</b>{cr.metered ? null : <span>Only runs when metering is on (PARLEY_METERED=1).</span>}</div></label>
+          <label className="switch"><input type="checkbox" id="arOn" defaultChecked={cr.autoRecharge.enabled} /><div><b>Auto-recharge</b>{cr.metered ? null : <span>Only runs when metering is on (BEYOND_METERED=1).</span>}</div></label>
           <div className="grid-3">
             <div><label className="label">When below</label><input className="input" id="arTh" type="number" min={0} defaultValue={cr.autoRecharge.threshold} /></div>
             <div><label className="label">Add credits</label><input className="input" id="arCr" type="number" min={100} step={100} defaultValue={cr.autoRecharge.credits} /></div>

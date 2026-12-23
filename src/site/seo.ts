@@ -23,13 +23,13 @@ export function sitemap(req: Request) {
 
 export function robots(req: Request) {
   const base = baseOf(req);
-  return textRes(`# Parley\nUser-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api/\nDisallow: /login\nDisallow: /setup\nDisallow: /signup\nDisallow: /invite/\nDisallow: /widget/\nDisallow: /auth/\nDisallow: /mcp\n\nSitemap: ${base}/sitemap.xml\n`);
+  return textRes(`# Beyond\nUser-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api/\nDisallow: /login\nDisallow: /setup\nDisallow: /forgot\nDisallow: /reset/\nDisallow: /signup\nDisallow: /invite/\nDisallow: /widget/\nDisallow: /auth/\nDisallow: /mcp\n\nSitemap: ${base}/sitemap.xml\n`);
 }
 
 export function llms(req: Request, full: boolean) {
   const base = baseOf(req);
   const pages = listed();
-  let body = `# Parley\n\n> Parley is an AI customer-support agent platform. You train an agent on your own content (docs, files, web pages, Notion, Q&A pairs), give it step-by-step procedures and real actions (refunds, bookings, order lookups, API calls), deploy it to your website, WhatsApp, Messenger, Instagram, Slack, Telegram, email and phone, and hand conversations to your team in a built-in helpdesk.\n\nAnswers cite their sources. Risky actions ask the customer to confirm first. Agents run on Google Gemini or Anthropic Claude.\n\n`;
+  let body = `# Beyond\n\n> Beyond is an AI customer-support agent platform. You train an agent on your own content (docs, files, web pages, Notion, Q&A pairs), give it step-by-step procedures and real actions (refunds, bookings, order lookups, API calls), deploy it to your website, WhatsApp, Messenger, Instagram, Slack, Telegram, email and phone, and hand conversations to your team in a built-in helpdesk.\n\nAnswers cite their sources. Risky actions ask the customer to confirm first. Agents run on Google Gemini or Anthropic Claude.\n\n`;
   if (!full) {
     const groups: Record<string, typeof pages> = {};
     for (const p of pages) (groups[p.group || "Pages"] ||= []).push(p);

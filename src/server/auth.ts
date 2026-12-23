@@ -8,7 +8,7 @@ import { newId, now, sha256, publicBase } from "./util";
 const SESSION_DAYS = 30;
 export const SESSION_COOKIE = "pl_session";
 const SSO_COOKIE = "pl_sso";
-const secureCookies = () => /^https:/.test(publicBase()) || process.env.NODE_ENV === "production";
+export const secureCookies = () => /^https:/.test(publicBase()) || process.env.NODE_ENV === "production";
 
 // ---------- passwords ----------
 const SCRYPT = { N: 16384, r: 8, p: 1 };
@@ -18,7 +18,7 @@ export async function hashPassword(pw: string) {
   return `scrypt$${salt.toString("hex")}$${(await scrypt(pw, salt)).toString("hex")}`;
 }
 export async function verifyPassword(pw: string, stored: string | null | undefined) {
-  if (!stored?.startsWith("scrypt$")) return false;
+  if (!stored?.startsWith("scrypt$")) { await scrypt(pw, Buffer.alloc(16)); return false; } // same time whether or not the account exists
   const [, salt, hash] = stored.split("$");
   const got = await scrypt(pw, Buffer.from(salt, "hex"));
   const want = Buffer.from(hash, "hex");
@@ -102,6 +102,12 @@ export function can(ctx: { apiKey?: ApiKey | null; member?: Member | null; works
   return roleDef(ctx.workspace, ctx.member.role).permissions.includes(perm);
 }
 
+/** Nobody can hand out more access than they have. */
+export function canGrant(ctx: Ctx, role: string) {
+  if (ctx.member?.role === "owner") return true;
+  return !!ctx.workspace && roleDef(ctx.workspace, role).permissions.every((p) => can(ctx, p));
+}
+
 /** Throws unless the request is signed in, has a workspace, and holds `perm`. */
 export function requirePerm(ctx: Ctx, perm?: string): asserts ctx is Ctx & { workspace: Workspace } {
   if (!ctx.user && !ctx.apiKey) fail(401, "Please sign in.");
@@ -121,7 +127,7 @@ export function permissionsFor(ctx: Ctx) {
 
 // ---------- API keys ----------
 export async function createApiKey(workspaceId: string, name: string | undefined, userId: string) {
-  const raw = "prl_" + crypto.randomBytes(24).toString("hex");
+  const raw = "byd_" + crypto.randomBytes(24).toString("hex");
   const key: ApiKey = { id: newId("key"), workspaceId, name: String(name || "API key").slice(0, 60), prefix: raw.slice(0, 10), hash: sha256(raw), createdBy: userId, createdAt: now(), lastUsedAt: null };
   await db().insert(T.apiKeys).values(key);
   return { key, raw };
@@ -129,7 +135,7 @@ export async function createApiKey(workspaceId: string, name: string | undefined
 export async function apiKeyFromRequest(req: Request) {
   const h = req.headers.get("authorization") || "";
   const raw = h.startsWith("Bearer ") ? h.slice(7).trim() : req.headers.get("x-api-key");
-  if (!raw || !String(raw).startsWith("prl_")) return null;
+  if (!raw || !/^(byd|prl)_/.test(String(raw))) return null; // prl_ keys predate the rename
   const [k] = await db().select().from(T.apiKeys).where(eq(T.apiKeys.hash, sha256(String(raw))));
   if (k && (!k.lastUsedAt || Date.now() - new Date(k.lastUsedAt).getTime() > 60_000)) {
     k.lastUsedAt = now();
@@ -139,11 +145,16 @@ export async function apiKeyFromRequest(req: Request) {
 }
 
 // ---------- OIDC single sign-on (Okta, Entra ID, Google Workspace, Auth0…) ----------
-export const ssoConfigured = () => !!(process.env.OIDC_ISSUER && process.env.OIDC_CLIENT_ID && process.env.OIDC_CLIENT_SECRET);
+// With only GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET set, the same flow gives "Continue with Google".
+const sso = () => process.env.OIDC_ISSUER
+  ? { issuer: process.env.OIDC_ISSUER, id: process.env.OIDC_CLIENT_ID || "", secret: process.env.OIDC_CLIENT_SECRET || "", label: "single sign-on" }
+  : { issuer: "https://accounts.google.com", id: process.env.GOOGLE_CLIENT_ID || "", secret: process.env.GOOGLE_CLIENT_SECRET || "", label: "Google" };
+export const ssoConfigured = () => !!(sso().id && sso().secret);
+export const ssoLabel = () => sso().label;
 let discovery: any = null;
 async function oidc() {
   if (!discovery) {
-    const r = await fetch(process.env.OIDC_ISSUER!.replace(/\/$/, "") + "/.well-known/openid-configuration");
+    const r = await fetch(sso().issuer.replace(/\/$/, "") + "/.well-known/openid-configuration");
     if (!r.ok) throw new Error("OIDC discovery failed");
     discovery = await r.json();
   }
@@ -151,7 +162,7 @@ async function oidc() {
 }
 
 // Pending sign-in state lives in a short-lived signed cookie (works across serverless instances).
-const ssoKey = () => sha256("parley-sso:" + (process.env.OIDC_CLIENT_SECRET || ""));
+const ssoKey = () => sha256("beyond-sso:" + sso().secret);
 function sign(data: object) {
   const body = Buffer.from(JSON.stringify(data)).toString("base64url");
   return `${body}.${crypto.createHmac("sha256", ssoKey()).update(body).digest("base64url")}`;
@@ -173,7 +184,7 @@ export async function ssoStartUrl(ctx: Ctx, baseUrl: string) {
   ctx.cookies.push({ name: SSO_COOKIE, value: sign({ state, nonce, verifier, at: Date.now() }), maxAge: 600, secure: secureCookies() });
   const u = new URL(d.authorization_endpoint);
   u.search = new URLSearchParams({
-    response_type: "code", client_id: process.env.OIDC_CLIENT_ID!, redirect_uri: baseUrl + "/auth/sso/callback",
+    response_type: "code", client_id: sso().id, redirect_uri: baseUrl + "/auth/sso/callback",
     scope: "openid email profile", state, nonce, code_challenge: challenge, code_challenge_method: "S256",
   }).toString();
   return u.toString();
@@ -187,7 +198,7 @@ export async function ssoFinish(ctx: Ctx, baseUrl: string, { code, state }: { co
   const r = await fetch(d.token_endpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code: code || "", redirect_uri: baseUrl + "/auth/sso/callback", client_id: process.env.OIDC_CLIENT_ID!, client_secret: process.env.OIDC_CLIENT_SECRET!, code_verifier: p.verifier }),
+    body: new URLSearchParams({ grant_type: "authorization_code", code: code || "", redirect_uri: baseUrl + "/auth/sso/callback", client_id: sso().id, client_secret: sso().secret, code_verifier: p.verifier }),
   });
   if (!r.ok) fail(400, "SSO token exchange failed.");
   const { id_token } = await r.json();
@@ -208,10 +219,10 @@ async function verifyIdToken(token: string, d: any) {
   if (!algs[header.alg]) fail(400, `Unsupported SSO token algorithm ${header.alg}`);
   const ok = crypto.verify(algs[header.alg], Buffer.from(`${h}.${p}`), { key: crypto.createPublicKey({ key: jwk, format: "jwk" }), dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"));
   if (!ok) fail(400, "SSO token signature is invalid.");
-  const iss = process.env.OIDC_ISSUER!.replace(/\/$/, "");
+  const iss = sso().issuer.replace(/\/$/, "");
   if (String(claims.iss).replace(/\/$/, "") !== iss) fail(400, "SSO token issuer mismatch.");
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!aud.includes(process.env.OIDC_CLIENT_ID)) fail(400, "SSO token audience mismatch.");
+  if (!aud.includes(sso().id)) fail(400, "SSO token audience mismatch.");
   if (claims.exp * 1000 < Date.now()) fail(400, "SSO token expired.");
   return claims;
 }

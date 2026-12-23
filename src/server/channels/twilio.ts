@@ -2,7 +2,7 @@
 import crypto from "node:crypto";
 import { text, json, type Router, type Ctx } from "../http";
 import { reply, startConversation, systemPrompt } from "../engine";
-import { addMessage, setStatus } from "../helpdesk";
+import { addMessage, setStatus, AI_STATUSES } from "../helpdesk";
 import * as AI from "../ai";
 import { getConv, getWorkspace, patchConv, type Agent } from "../repo";
 import { now } from "../util";
@@ -59,11 +59,19 @@ export async function placeCall(agent: Agent, { to: toIn, purpose, name }: { to?
   return { conversationId: conv.id, callSid: d.sid as string };
 }
 
+export async function accountStatus(cfg: Record<string, any>) {
+  const r = await fetch(`${TWILIO()}/2010-04-01/Accounts/${cfg.accountSid}.json`, { signal: AbortSignal.timeout(15_000), headers: { authorization: twilioAuth(cfg) } });
+  const d: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? "Twilio rejected the Account SID or Auth token." : `Twilio: ${d.message || `HTTP ${r.status}`}`);
+  return d;
+}
+
 export async function sendSms(cfg: Record<string, any>, to: string, body: string) {
-  await fetch(`${TWILIO()}/2010-04-01/Accounts/${cfg.accountSid}/Messages.json`, {
+  const r = await fetch(`${TWILIO()}/2010-04-01/Accounts/${cfg.accountSid}/Messages.json`, {
     method: "POST", headers: { authorization: twilioAuth(cfg), "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ To: to, From: cfg.fromNumber, Body: body.slice(0, 1500) }),
   });
+  if (!r.ok) throw new Error(`Twilio: ${((await r.json().catch(() => ({}))) as any).message || `HTTP ${r.status}`}`);
 }
 
 export function mount(router: Router) {
@@ -136,7 +144,7 @@ export function mount(router: Router) {
     }
     if (conv.meta.silences) await patchConv(conv, { meta: { ...conv.meta, silences: 0 } });
     const r = await reply({ agent, conv, text: said });
-    const handedOff = ["open", "pending"].includes(conv.status);
+    const handedOff = !AI_STATUSES.includes(conv.status);
     if (handedOff && cfg.transferNumber) {
       return twiml(`<Say>${esc(r.text || "Let me connect you with a teammate.")}</Say><Dial timeout="25">${esc(cfg.transferNumber)}</Dial><Say>Sorry, nobody is available right now. We'll call you back. Goodbye!</Say><Hangup/>`);
     }

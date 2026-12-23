@@ -32,12 +32,15 @@ export type AutoRecharge = { enabled: boolean; threshold: number; credits: numbe
 export type RechargeEntry = { id: string; at: string; credits: number; amountCents: number; reason: string; ok: boolean; error?: string; note?: string; stripeId?: string };
 export type Billing = { autoRecharge?: AutoRecharge; recharges?: RechargeEntry[] };
 
-export type Contact = { name?: string; email?: string; phone?: string; userId?: string; verified?: boolean; metadata?: Record<string, unknown>; [k: string]: unknown };
+export type Contact = { name?: string; email?: string; phone?: string; userId?: string; verified?: boolean; emailVerified?: boolean; metadata?: Record<string, unknown>; [k: string]: unknown };
 export type Handoff = { reason?: string; summary?: string; by?: string; at: string; returnedAt?: string; external?: { target: string; ok: boolean; id?: unknown; url?: string | null; error?: string; at: string } };
 export type Csat = { score: number; comment: string; at: string };
 export type Note = { id: string; content: string; by: string; author: string; at: string };
 export type PendingMap = Record<string, { tool: string; args: Record<string, unknown>; at: string }>;
 export type ConvMeta = Record<string, any>;
+/** How the workspace keeps its promises (see promises.ts). */
+export type PromiseSettings = { enabled: boolean; remindMinutes: number; updateCustomer: boolean; showCustomer: boolean };
+export type Asset = { kind: "whatsapp" | "messenger" | "instagram"; id: string; name: string; detail?: string; token?: string; wabaId?: string; pageId?: string };
 export type Insights = { topic: string; sentiment: string; at: string };
 
 export type UiBlock = {
@@ -52,7 +55,7 @@ export type MessageSource = { title: string; url: string | null; type: string };
 export type ToolTrace = { tool: string; args: unknown; result: string; ms: number; test?: boolean };
 export type MessageTrace = {
   provider?: string; model?: string; ms?: number; hits?: { title: string; score: number }[]; tools?: ToolTrace[];
-  confirmed?: unknown; limit?: boolean; error?: string;
+  confirmed?: unknown; limit?: boolean; error?: string; delivery?: { ok: boolean; error?: string }; promise?: boolean;
 };
 export type Author = { name?: string };
 export type CrawlPage = { url: string; title: string; text: string };

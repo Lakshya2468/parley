@@ -16,6 +16,7 @@ import { runSuite, testSuggestion, applySuggestion } from "../quality";
 import * as Backstage from "../backstage";
 import { connect as telegramConnect } from "../channels/telegram";
 import { placeCall } from "../channels/twilio";
+import { callHttpAction } from "../actions";
 import { HELPDESK_TARGETS } from "../integrations/helpdesks";
 import { rateLimit } from "../limits";
 import { background } from "../background";
@@ -25,11 +26,16 @@ import {
   db, T, getAgent, getConv, patchAgent, patchConv, patchWorkspace, insertAgent, withSources, patchSource, bumpKnowledge, leadsOf, membersOf,
   type Agent, type Conversation, type SourceRow, type Workspace, type User,
 } from "../repo";
+import { SECRET_KEYS } from "../seal";
 import { newId, now, errMsg, randomHex } from "../util";
 import type { AgentAction } from "../types";
 
 type Authed = Ctx & { workspace: Workspace; user: User };
-const SECRET_KEYS = /token|secret|pass|key|webhookUrl/i;
+const maskActions = (list: AgentAction[]) => list.map((x) => ({ ...x, config: maskConfig(x.config) }));
+/** Mask secrets one level deep plus custom request headers, which often carry an API key. */
+const maskConfig = (c: Record<string, any> = {}) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k,
+  k === "headers" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([h, x]) => [h, SECRET_KEYS.test(h) || /^(authorization|cookie)$/i.test(h) ? mask(x) : x]))
+    : SECRET_KEYS.test(k) && typeof v === "string" ? mask(v) : v]));
 const mask = (v: unknown) => (typeof v === "string" && v.length > 4 ? "••••" + v.slice(-4) : v ? "••••" : v);
 const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
 
@@ -57,7 +63,7 @@ async function sourceFor(a: Agent, sid: string) {
 // Agent as the dashboard sees it: secrets masked, heavy fields trimmed.
 async function agentView(a: Agent, ctx: Ctx) {
   const channels = Object.fromEntries(Object.entries(a.channels || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v || {}).map(([kk, vv]) => [kk, SECRET_KEYS.test(kk) && !/verifyToken|inboundToken/.test(kk) ? mask(vv) : vv]))]));
-  const actions = a.actions.map((x) => ({ ...x, config: Object.fromEntries(Object.entries(x.config || {}).map(([k, v]) => [k, SECRET_KEYS.test(k) && typeof v === "string" ? mask(v) : v])) }));
+  const actions = maskActions(a.actions);
   const sources = (await withSources(a)).sources.map(({ content, pages, ...s }) => ({ ...s, pageCount: pages?.length, preview: (s.answer || content || pages?.[0]?.text || "").slice(0, 160) }));
   return {
     ...a, channels, actions, sources,
@@ -70,7 +76,10 @@ async function agentView(a: Agent, ctx: Ctx) {
 // Keep stored secrets when the dashboard sends back a masked value.
 function mergeSecrets(prev: Record<string, any> = {}, next: Record<string, any> = {}) {
   const out = { ...next };
-  for (const [k, v] of Object.entries(next)) if (typeof v === "string" && v.startsWith("••••")) out[k] = prev[k];
+  for (const [k, v] of Object.entries(next)) {
+    if (typeof v === "string" && v.startsWith("••••")) out[k] = prev[k];
+    else if (k === "headers" && v && typeof v === "object") out[k] = mergeSecrets(prev[k], v);
+  }
   return out;
 }
 
@@ -187,7 +196,7 @@ export function mount(r: Router) {
     const a = await agentFor(ctx, ctx.params.id);
     const v = await getVersion(a.id, ctx.params.vid);
     if (!v) fail(404, "Version not found");
-    return json({ ...v, snapshot: { ...v.snapshot, security: v.snapshot.security && { ...v.snapshot.security, identitySecret: mask(v.snapshot.security.identitySecret) } } });
+    return json({ ...v, snapshot: { ...v.snapshot, actions: maskActions(v.snapshot.actions || []), security: v.snapshot.security && { ...v.snapshot.security, identitySecret: mask(v.snapshot.security.identitySecret) } } });
   });
   r.post("/api/agents/:id/versions/:vid/restore", async (ctx) => {
     const a = await agentFor(ctx, ctx.params.id, "agents.manage");
@@ -309,6 +318,9 @@ export function mount(r: Router) {
     if (!b || typeof b !== "object" || Array.isArray(b)) fail(400, "Invalid settings.");
     const prev = a.channels[name] || {};
     const next = mergeSecrets(prev, b);
+    // Only a completed sign-in can claim a shared account; typing someone's page id here must not.
+    for (const k of ["managed", "connectionId", "teamId", "pageId", "igId", "account", "secret"]) delete next[k];
+    if (prev.managed) for (const k of ["phoneNumberId", "accessToken", "botToken"]) delete next[k];
     if (["whatsapp", "messenger", "instagram"].includes(name)) next.verifyToken ||= prev.verifyToken || crypto.randomBytes(12).toString("hex");
     if (name === "email") next.inboundToken ||= prev.inboundToken || crypto.randomBytes(16).toString("hex");
     await patchAgent(a, { channels: { ...a.channels, [name]: { ...prev, ...next } }, updatedAt: now() });
@@ -318,6 +330,18 @@ export function mount(r: Router) {
       try { extra = await telegramConnect(a); } catch (e) { fail(422, `Telegram: ${errMsg(e)}`); }
     }
     return json({ ...(await agentView(a, ctx)).channels[name], ...extra });
+  });
+
+  // Try a custom API action with sample values and see exactly what the agent would get back.
+  r.post("/api/agents/:id/actions/test", async (ctx) => {
+    const a = await agentFor(ctx, ctx.params.id, "agents.manage");
+    if (!(await rateLimit(`acttest:${a.id}`, 20))) fail(429, "Too many tests. Wait a minute.");
+    const b = await ctx.body();
+    if (b.type !== "custom_http") fail(400, "Only custom API actions can be tested here.");
+    const saved = a.actions.find((x) => x.id === b.id)?.config || {};
+    const t0 = Date.now();
+    try { return json({ ok: true, result: await callHttpAction(mergeSecrets(saved, b.config || {}), b.args && typeof b.args === "object" ? b.args : {}), ms: Date.now() - t0 }); }
+    catch (e) { return json({ ok: false, error: errMsg(e).slice(0, 500), ms: Date.now() - t0 }); }
   });
 
   // ---------- outbound calls ----------
@@ -395,7 +419,11 @@ export function mount(r: Router) {
     if ("teamId" in b) p.teamId = b.teamId ? str(b.teamId, 64) : null;
     if ("priority" in b) p.priority = ["low", "normal", "high", "urgent"].includes(b.priority) ? b.priority : "normal";
     if (Array.isArray(b.tags)) p.tags = [...new Set<string>(b.tags.map((t: unknown) => str(t, 40).trim()).filter(Boolean))].slice(0, 30);
-    if (b.contact && typeof b.contact === "object") p.contact = { ...c.contact, ...Object.fromEntries(Object.entries(b.contact).map(([k, v]) => [k.slice(0, 40), typeof v === "string" ? v.slice(0, 500) : v])) };
+    if (b.contact && typeof b.contact === "object") {
+      // Teammates can correct details, but only the website's signature can verify someone.
+      const edits = Object.fromEntries(Object.entries(b.contact).filter(([k]) => !["verified", "emailVerified", "userId", "metadata"].includes(k)).map(([k, v]) => [k.slice(0, 40), typeof v === "string" ? v.slice(0, 500) : v]));
+      p.contact = { ...c.contact, ...edits, ...("email" in edits && edits.email !== c.contact.email ? { emailVerified: false } : {}) };
+    }
     p.updatedAt = now();
     await patchConv(c, p);
     await RT.toWorkspace(c.workspaceId, "conversation", summary(c));
@@ -484,12 +512,13 @@ export function mount(r: Router) {
       const cell = (v: unknown) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
       const csv = [cols.join(","), ...list.map((l) => cols.map((c) => cell(l[c])).join(","))].join("\n");
       await audit(ctx, "leads.export");
-      return text(csv, 200, "text/csv; charset=utf-8", { "content-disposition": "attachment; filename=parley-leads.csv" });
+      return text(csv, 200, "text/csv; charset=utf-8", { "content-disposition": "attachment; filename=beyond-leads.csv" });
     }
     return json(list);
   });
   r.delete("/api/leads/:id", async (ctx) => {
     need(ctx, "leads.view");
+    if (!A.can(ctx, "inbox.reply") && !A.can(ctx, "settings.manage")) fail(403, "You don't have permission to delete leads.");
     await db().delete(T.leads).where(and(eq(T.leads.id, ctx.params.id), eq(T.leads.workspaceId, ctx.workspace.id)));
     await audit(ctx, "lead.delete", ctx.params.id);
     return json({ ok: true });
@@ -572,7 +601,7 @@ export function mount(r: Router) {
     const p: Partial<Workspace> = {};
     if (b.name && String(b.name).trim()) p.name = str(b.name, 80).trim();
     if ("whiteLabel" in b) {
-      if (b.whiteLabel && !(await planAllows(ws, "whiteLabel"))) fail(402, "Removing Parley branding needs the Standard plan or higher.");
+      if (b.whiteLabel && !(await planAllows(ws, "whiteLabel"))) fail(402, "Removing Beyond branding needs the Standard plan or higher.");
       p.whiteLabel = !!b.whiteLabel;
     }
     for (const k of ["branding", "schedule", "privacy", "notifications", "sso"] as const) if (b[k] && typeof b[k] === "object") (p as any)[k] = { ...ws[k], ...b[k] };
@@ -588,9 +617,21 @@ export function mount(r: Router) {
     if (Array.isArray(b.rules)) p.rules = b.rules.slice(0, 100).map((x: any) => ({ id: x.id || newId("rul"), name: str(x.name || "Rule", 80), enabled: x.enabled !== false, event: x.event === "created" ? "created" : "escalated", match: x.match && typeof x.match === "object" ? x.match : {}, then: x.then && typeof x.then === "object" ? x.then : {} }));
     if (Array.isArray(b.customRoles)) {
       if (!A.can(ctx, "members.manage")) fail(403, "You don't have permission to do that (Invite and manage members).");
-      p.customRoles = b.customRoles.slice(0, 50).map((x: any) => ({ id: x.id || newId("rol"), name: str(x.name || "Role", 40), permissions: (Array.isArray(x.permissions) ? x.permissions : []).filter((perm: string) => A.PERMISSIONS[perm]) }));
+      p.customRoles = b.customRoles.slice(0, 50).map((x: any) => {
+        const id = String(x.id || newId("rol"));
+        if (A.BUILTIN_ROLES[id]) fail(400, "That role id is reserved.");
+        const had = new Set(ws.customRoles.find((r) => r.id === id)?.permissions || []);
+        const permissions = (Array.isArray(x.permissions) ? x.permissions : []).filter((perm: string) => A.PERMISSIONS[perm]);
+        const extra = permissions.find((perm: string) => !had.has(perm) && !A.can(ctx, perm));
+        if (extra) fail(403, `You can't give a role a permission you don't have (${A.PERMISSIONS[extra]}).`);
+        return { id, name: str(x.name || "Role", 40), permissions };
+      });
     }
     if ("auditsEnabled" in b) p.auditsEnabled = !!b.auditsEnabled;
+    if (b.promiseSettings && typeof b.promiseSettings === "object") {
+      const s = { ...ws.promiseSettings, ...b.promiseSettings };
+      p.promiseSettings = { enabled: !!s.enabled, updateCustomer: !!s.updateCustomer, showCustomer: !!s.showCustomer, remindMinutes: Math.max(5, Math.min(1440, Math.round(Number(s.remindMinutes) || 60))) };
+    }
     await patchWorkspace(ws, p);
     if (p.privacy) forgetPrivacy(ws.id);
     await audit(ctx, "workspace.update", ws.id, { fields: Object.keys(b) });
@@ -623,6 +664,7 @@ export function mount(r: Router) {
     const b = await ctx.body();
     if (!A.BUILTIN_ROLES[b.role] && !ctx.workspace.customRoles.some((x) => x.id === b.role)) fail(400, "Unknown role");
     if ((m.role === "owner" || b.role === "owner") && ctx.member?.role !== "owner") fail(403, "Only owners can change owner roles.");
+    if (!A.canGrant(ctx, b.role)) fail(403, "You can't give someone a role with more access than your own.");
     if (m.role === "owner" && b.role !== "owner") {
       const [{ n }] = await db().select({ n: count() }).from(T.members).where(and(eq(T.members.workspaceId, ctx.workspace.id), eq(T.members.role, "owner")));
       if (Number(n) <= 1) fail(400, "A workspace needs at least one owner.");
@@ -723,6 +765,13 @@ export function mount(r: Router) {
     const price = process.env[`STRIPE_PRICE_${plan.toUpperCase()}`];
     if (stripeEnabled() && plan !== "free") {
       if (!price) fail(400, "This plan isn't available for purchase yet.");
+      // Already subscribed: change that subscription instead of starting (and charging for) a second one.
+      if (ws.plan !== "free" && ws.stripeCustomer) {
+        try {
+          const d = await stripeApi("billing_portal/sessions", { customer: ws.stripeCustomer, return_url: sourcesUrl() });
+          return json({ checkoutUrl: d.url });
+        } catch (e) { fail(502, errMsg(e)); }
+      }
       try {
         const d = await stripeApi("checkout/sessions", {
           mode: "subscription", "line_items[0][price]": price, "line_items[0][quantity]": "1",
@@ -771,7 +820,7 @@ export function mount(r: Router) {
       try {
         const d = await stripeApi("checkout/sessions", {
           mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd", "line_items[0][price_data][unit_amount]": String(creditPrice(credits)),
-          "line_items[0][price_data][product_data][name]": `${credits.toLocaleString("en-US")} Parley message credits`,
+          "line_items[0][price_data][product_data][name]": `${credits.toLocaleString("en-US")} Beyond message credits`,
           "payment_intent_data[setup_future_usage]": "off_session",
           ...(ws.stripeCustomer ? { customer: ws.stripeCustomer } : { customer_creation: "always", customer_email: ctx.user.email }),
           success_url: sourcesUrl(), cancel_url: sourcesUrl(),
@@ -812,8 +861,19 @@ export function mountStripe(r: Router) {
     const expected = crypto.createHmac("sha256", secret).update(`${parts.t}.${raw}`).digest("hex");
     if (!parts.v1 || parts.v1.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected)) || Math.abs(Date.now() / 1000 - Number(parts.t)) > 300) fail(400, "Bad signature");
     const ev = JSON.parse(raw);
-    if (!(await (await import("../limits")).firstTime(`stripe:${ev.id}`))) return json({ received: true, duplicate: true });
-    if (ev.type === "checkout.session.completed") {
+    const limits = await import("../limits");
+    if (!(await limits.firstTime(`stripe:${ev.id}`))) return json({ received: true, duplicate: true });
+    try { await stripeEvent(ev); }
+    catch (e) { await limits.forget(`stripe:${ev.id}`); throw e; } // let Stripe's retry through
+    return json({ received: true });
+  });
+}
+
+const planForPrice = (priceId: unknown) => Object.keys(PLANS).find((p) => priceId && process.env[`STRIPE_PRICE_${p.toUpperCase()}`] === priceId);
+
+async function stripeEvent(ev: any) {
+    if (ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") {
+      if (ev.data.object.payment_status === "unpaid") return; // bank debits: wait until the money arrives
       const o = ev.data.object;
       const { workspaceId, plan, topupCredits } = o.metadata || {};
       const [ws] = workspaceId ? await db().select().from(T.workspaces).where(eq(T.workspaces.id, workspaceId)) : [];
@@ -831,10 +891,12 @@ export function mountStripe(r: Router) {
         }
       }
     }
-    if (ev.type === "customer.subscription.deleted") {
-      const [ws] = await db().select().from(T.workspaces).where(eq(T.workspaces.stripeCustomer, String(ev.data.object.customer)));
-      if (ws) { await patchWorkspace(ws, { plan: "free" }); await audit({ workspace: ws }, "billing.plan", "free", { via: "stripe" }); }
+    if (ev.type === "customer.subscription.updated" || ev.type === "customer.subscription.deleted") {
+      const sub = ev.data.object;
+      const [ws] = await db().select().from(T.workspaces).where(eq(T.workspaces.stripeCustomer, String(sub.customer)));
+      if (!ws) return;
+      const ended = ev.type === "customer.subscription.deleted" || ["canceled", "unpaid", "incomplete_expired"].includes(sub.status);
+      const plan = ended ? "free" : ["active", "trialing"].includes(sub.status) ? planForPrice(sub.items?.data?.[0]?.price?.id) : null;
+      if (plan && plan !== ws.plan) { await patchWorkspace(ws, { plan }); await audit({ workspace: ws }, "billing.plan", plan, { via: "stripe" }); }
     }
-    return json({ received: true });
-  });
 }

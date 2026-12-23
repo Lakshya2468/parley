@@ -3,20 +3,29 @@
 import { withSources, type Agent, type SourceRow } from "./repo";
 
 const STOP = new Set(
-  "a an and are as at be but by can do does for from has have how i if in is it its me my of on or our so that the their them there this to was we what when where which who why will with you your".split(" "),
+  "a also am an and any are as at be but by can could do does for from has have how i if in is it its just me my of on or our please should so that the their them there this to too very was we what when where which who why will with would you your".split(" "),
 );
 
 export function tokenize(text: string) {
-  return (text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) || [])
-    .filter((t) => t.length > 1 && !STOP.has(t))
-    .map(stem);
+  const out: string[] = [];
+  for (const t of text.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").match(/[\p{L}\p{N}]+/gu) || []) {
+    // Chinese, Japanese and Thai don't put spaces between words: index overlapping pairs instead.
+    if (UNSPACED.test(t)) { if (t.length === 1) out.push(t); for (let i = 0; i < t.length - 1; i++) out.push(t.slice(i, i + 2)); }
+    else if (t.length > 1 && !STOP.has(t)) out.push(stem(t));
+  }
+  return out;
 }
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
-function stem(t: string) {
-  if (t.length > 4 && t.endsWith("ies")) return t.slice(0, -3) + "y";
-  if (t.length > 4 && t.endsWith("ing")) return t.slice(0, -3);
-  if (t.length > 3 && t.endsWith("es")) return t.slice(0, -2);
-  if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) return t.slice(0, -1);
+// Light English stemmer: "prices", "price" and "pricing" (or "shipped" and "shipping") must meet at the same stem.
+export function stem(t: string) {
+  if (t.length < 4 || /\d/.test(t)) return t;
+  if (t.endsWith("ies") && t.length > 4) return t.slice(0, -3) + "y";
+  if (t.endsWith("s") && !/(ss|us|is)$/.test(t)) t = t.slice(0, -1);
+  if (t.length > 5 && t.endsWith("ing")) t = t.slice(0, -3);
+  else if (t.length > 4 && t.endsWith("ed")) t = t.slice(0, -2);
+  if (t.length > 3 && t.endsWith("e")) t = t.slice(0, -1);
+  if (t.length > 3 && /([bdfgmnprt])\1$/.test(t)) t = t.slice(0, -1);
   return t;
 }
 
@@ -61,8 +70,8 @@ function docsFor(s: SourceRow): Doc[] {
 }
 
 type Index = { key: string; docs: Doc[]; avgdl: number; df: Map<string, number>; tfs: Map<string, number>[] };
-const g = globalThis as unknown as { __parleyIdx?: Map<string, Index> };
-const cache = (g.__parleyIdx ||= new Map());
+const g = globalThis as unknown as { __beyondIdx?: Map<string, Index> };
+const cache = (g.__beyondIdx ||= new Map());
 
 function buildIndex(sources: SourceRow[], key: string): Index {
   const docs = sources.filter((s) => s.enabled !== false).flatMap(docsFor);
@@ -86,9 +95,10 @@ async function indexFor(agent: Agent): Promise<Index> {
 }
 export const forgetIndex = (agentId: string) => cache.delete(agentId);
 
-export async function search(agent: Agent, query: string, k = 5): Promise<Hit[]> {
+/** `before` is what the customer asked just before: it helps with "and for shoes?", but the more the new question says, the less it counts. */
+export async function search(agent: Agent, query: string, k = 5, before = ""): Promise<Hit[]> {
   const idx = await indexFor(agent);
-  const q = [...new Set(tokenize(query))];
+  const words = new Set(tokenize(query)), q = [...new Set([...words, ...tokenize(before)])];
   if (!idx.docs.length || !q.length) return [];
   const N = idx.docs.length;
   const k1 = 1.4, b = 0.75;
@@ -100,7 +110,7 @@ export async function search(agent: Agent, query: string, k = 5): Promise<Hit[]>
       if (!f) continue;
       const df = idx.df.get(t)!;
       const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-      score += idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.toks.length) / idx.avgdl)));
+      score += (words.has(t) ? 1 : words.size ? 0.5 / words.size : 1) * idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.toks.length) / idx.avgdl)));
     }
     if (d.type === "qa") score *= 1.25; // curated answers win ties
     return { d, score };

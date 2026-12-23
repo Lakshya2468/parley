@@ -51,7 +51,10 @@ export function createRouter() {
         const m = pathname.match(r.re);
         if (!m) continue;
         if (r.method !== method && !(method === "HEAD" && r.method === "GET")) { allowed = true; continue; }
-        return { handler: r.handler, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) };
+        let params: Record<string, string>;
+        try { params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])); }
+        catch { fail(400, "Malformed URL"); }
+        return { handler: r.handler, params };
       }
       return allowed ? { handler: null, params: {} } : null;
     },
@@ -96,7 +99,7 @@ export function sse(run: (send: Send, signal: AbortSignal, write: (chunk: string
       const ping = setInterval(() => write(": ping\n\n"), 20_000);
       write(": connected\n\n");
       try { await run(send, req.signal, write); }
-      catch (e) { console.error("[parley] stream failed:", e); send("error", { message: "Something went wrong. Please try again." }); }
+      catch (e) { console.error("[beyond] stream failed:", e); send("error", { message: "Something went wrong. Please try again." }); }
       finally {
         clearInterval(ping);
         if (!closed) { closed = true; try { controller.close(); } catch {} }

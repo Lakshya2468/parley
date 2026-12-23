@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Field, fail } from "../ui";
 import { PreviewFrame, useAgent } from "./shared";
 
-const PALETTE = ["#FF5B37", "#E8A317", "#1F9D6B", "#0F8B8D", "#2563EB", "#6D4AFF", "#D9468F", "#17150F"];
+const PALETTE = ["#5B2BFF", "#2563EB", "#0F8B8D", "#14A06A", "#E8A317", "#FF5B37", "#D9468F", "#17150F"];
 const AVATARS: Record<string, React.ReactNode> = {
   spark: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" /></svg>,
   chat: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>,
@@ -21,7 +21,7 @@ export function AppearanceTab() {
   const latest = useRef(a);
   useEffect(() => { latest.current = a; }, [a]);
 
-  const push = useCallback((value = latest.current) => frame.current?.contentWindow?.postMessage({ type: "parley:appearance", appearance: value }, location.origin), []);
+  const push = useCallback((value = latest.current) => frame.current?.contentWindow?.postMessage({ type: "beyond:appearance", appearance: value }, location.origin), []);
   // Every change shows in the preview right away.
   useEffect(() => { push(a); }, [a, push]);
   const set = (patch: Record<string, unknown>) => setA((x: any) => ({ ...x, ...patch }));

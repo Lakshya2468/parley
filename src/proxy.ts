@@ -16,7 +16,7 @@ async function frameAncestors(agentId: string) {
     const domains = (a?.security?.allowedDomains || []).filter((d) => /^[a-z0-9.-]+(:\d+)?$/i.test(d));
     if (domains.length) value = ["'self'", ...domains.flatMap((d) => [`https://${d}`, `https://*.${d}`, `http://${d}`])].join(" ");
   } catch (e) {
-    console.warn("[parley] widget CSP lookup failed:", (e as Error).message);
+    console.warn("[beyond] widget CSP lookup failed:", (e as Error).message);
   }
   cache.set(agentId, { at: Date.now(), value });
   if (cache.size > 5000) cache.delete(cache.keys().next().value!);

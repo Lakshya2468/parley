@@ -1,4 +1,5 @@
 // Provider selection + a common interface over Gemini and Claude.
+import { env } from "../env";
 import { geminiRun, geminiAvailable, GEMINI_DEFAULT, geminiState, transient as geminiTransient } from "./gemini";
 import { claudeRun, claudeAvailable, CLAUDE_DEFAULT, claudeErrorKind, markClaudeUnavailable } from "./claude";
 import type { ChatMessage, RunOpts, ToolDef, ToolCall } from "./types";
@@ -18,7 +19,7 @@ type AgentLike = { provider?: string; model?: string; effort?: string } | null |
 // Which provider serves an agent (or the workspace default when agent is null).
 export function resolveProvider(agent: AgentLike): "gemini" | "claude" | null {
   const p = providers();
-  const want = (agent?.provider && agent.provider !== "auto" ? agent.provider : (process.env.PARLEY_PROVIDER || "")).toLowerCase();
+  const want = (agent?.provider && agent.provider !== "auto" ? agent.provider : (env("PROVIDER") || "")).toLowerCase();
   if ((want === "gemini" || want === "claude") && p[want].available) return want;
   if (process.env.ANTHROPIC_API_KEY && p.claude.available) return "claude";
   if (p.gemini.available) return "gemini";

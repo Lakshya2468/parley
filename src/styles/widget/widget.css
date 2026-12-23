@@ -1,9 +1,11 @@
 /* The widget follows the agent's chosen theme, not the visitor's OS. */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
-  --bg: #121110; --surface: #1b1a17; --surface-2: #24231f; --ink: #f3f0e8; --ink-2: #d6d2c7;
-  --muted: #9b9689; --line: #2c2a25; --line-2: #3a3731; color-scheme: dark;
+  --bg: #08070c; --surface: #121118; --surface-2: #1e1d27; --ink: #f5f4f8; --ink-2: #d0cedb;
+  --muted: #96939f; --line: #262430; --line-2: #373444; --good: #3ddc97; color-scheme: dark;
 }
+.kept { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.kept svg { color: var(--accent); } .kept.done, .kept.done svg { color: var(--good); }
 
 html, body { height: 100%; background: transparent; }
 body { font-size: 14.5px; }
@@ -17,14 +19,11 @@ body { font-size: 14.5px; }
 .head {
   display: flex; align-items: center; gap: 12px; padding: 14px 12px 14px 16px;
   border-bottom: 1px solid var(--line);
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 55%),
-    var(--surface);
+  background: var(--surface);
 }
 .avatar {
   width: 38px; height: 38px; border-radius: 12px; flex: none; display: grid; place-items: center;
   background: var(--accent); color: var(--accent-ink);
-  box-shadow: 0 6px 16px -8px var(--accent), inset 0 0 0 1px rgba(255,255,255,.18);
 }
 .avatar svg { width: 20px; height: 20px; }
 .avatar.letter { font-weight: 700; font-size: 16px; }

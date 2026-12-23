@@ -45,7 +45,7 @@ export function AgentPage({ id, tab }: { id: string; tab: string }) {
       <header className="top">
         <div className="top-row">
           <span className="swatch-lg" style={{ background: agent.appearance.accent }} />
-          <h1 className="serif">{agent.name}</h1>
+          <h1 className="display">{agent.name}</h1>
           {agent.status === "paused" ? <span className="pill warn">Paused</span> : <span className="pill ok">Live</span>}
           <span className="spacer" />
           <a className="btn sm" href={`/widget/${agent.id}`} target="_blank" rel="noopener">Open chat ↗</a>

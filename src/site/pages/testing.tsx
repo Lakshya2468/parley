@@ -1,10 +1,10 @@
-// Generated from the original server-rendered page; edit freely.
+import { Shot } from "../shot";
 import type { PageProps } from "../types";
 
 export default function TestingPage({ act }: PageProps) {
   return (
     <>
-      <section className="opener">
+      <section className="opener opener--split">
         <div className="container opener-grid">
           <div className="opener-text">
             <nav className="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/product">Product</a></li><li><a href="/product/testing" aria-current="page">Testing</a></li></ol></nav>
@@ -12,6 +12,7 @@ export default function TestingPage({ act }: PageProps) {
             <p className="lead">Write test questions and simulated customers, then let an AI judge grade every change before it goes live.</p>
             <div className="actions"><a className="btn btn--ink" href={act.href}>{act.label}</a></div>
           </div>
+          <div className="opener-visual"><Shot name="tests" eager alt="The Tests tab: test questions with expected answers and a simulated customer" /></div>
         </div>
       </section><section className="row">
         <div className="container row-grid">

@@ -2,10 +2,11 @@
 // Column names are snake_case in the database (drizzle `casing: "snake_case"`).
 import { pgTable, text, integer, boolean, jsonb, bigserial, bigint, index, uniqueIndex, primaryKey, customType } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { sealSecrets, openSecrets } from "../seal";
 import type {
   Appearance, Security, Procedure, AgentAction, AgentChannels, AgentTest, AgentSnapshot, Branding, Schedule, Team, RoutingRule, Macro,
   CustomRole, Privacy, SsoSettings, Notifications, Billing, Contact, Handoff, Csat, Note, PendingMap, ConvMeta, Insights, UiBlock, MessageSource,
-  MessageTrace, Author, CrawlPage, TestResult, SuggestionPayload, SuggestionTest,
+  MessageTrace, Author, CrawlPage, TestResult, SuggestionPayload, SuggestionTest, PromiseSettings, Asset,
 } from "../types";
 
 // timestamptz that always reads back as an ISO-8601 string ("2026-12-03T10:00:00.000Z").
@@ -15,6 +16,12 @@ const isoTimestamp = customType<{ data: string; driverData: string | Date }>({
   toDriver: (v) => v,
 });
 const ts = () => isoTimestamp();
+/** jsonb whose secret fields (tokens, keys, passwords) are encrypted at rest and decrypted on read. */
+const sealedJson = customType<{ data: unknown; driverData: unknown }>({
+  dataType: () => "jsonb",
+  toDriver: (v) => JSON.stringify(sealSecrets(v)),
+  fromDriver: (v) => openSecrets(typeof v === "string" ? JSON.parse(v) : v),
+});
 const created = () => ts().notNull().default(sql`now()`);
 
 // ---------- accounts ----------
@@ -56,6 +63,7 @@ export const workspaces = pgTable("workspaces", {
   privacy: jsonb().$type<Privacy>().notNull(),
   sso: jsonb().$type<SsoSettings>().notNull(),
   notifications: jsonb().$type<Notifications>().notNull(),
+  promiseSettings: jsonb().$type<PromiseSettings>().notNull().default({ enabled: true, remindMinutes: 60, updateCustomer: false, showCustomer: true }),
   auditsEnabled: boolean().notNull().default(true),
   lastAuditAt: ts(),
   createdAt: created(),
@@ -95,8 +103,8 @@ export const agents = pgTable("agents", {
   appearance: jsonb().$type<Appearance>().notNull(),
   security: jsonb().$type<Security>().notNull(),
   procedures: jsonb().$type<Procedure[]>().notNull().default([]),
-  actions: jsonb().$type<AgentAction[]>().notNull().default([]),
-  channels: jsonb().$type<AgentChannels>().notNull().default({}),
+  actions: sealedJson().$type<AgentAction[]>().notNull().default([]),
+  channels: sealedJson().$type<AgentChannels>().notNull().default({}),
   tests: jsonb().$type<AgentTest[]>().notNull().default([]),
   knowledgeVersion: integer().notNull().default(0),
   createdAt: created(),
@@ -109,7 +117,7 @@ export const agentVersions = pgTable("agent_versions", {
   at: created(),
   by: text(),
   note: text().notNull(),
-  snapshot: jsonb().$type<AgentSnapshot>().notNull(),
+  snapshot: sealedJson().$type<AgentSnapshot>().notNull(),
   sourceIds: jsonb().$type<string[]>().notNull().default([]),
 }, (t) => [index("agent_versions_agent_idx").on(t.agentId, t.at)]);
 
@@ -204,6 +212,73 @@ export const leads = pgTable("leads", {
   data: jsonb().$type<Record<string, string>>().notNull().default({}),
   createdAt: created(),
 }, (t) => [index("leads_ws_idx").on(t.workspaceId, t.createdAt)]);
+
+/** Commitments made to customers ("we'll refund you by Friday"), tracked until they are kept. */
+export const promises = pgTable("promises", {
+  id: text().primaryKey(),
+  workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  agentId: text().notNull(),
+  conversationId: text().notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  messageId: text().notNull(),
+  what: text().notNull(),
+  quote: text().notNull(),
+  madeBy: text().notNull(), // ai | human
+  authorName: text(),
+  ownerId: text(),
+  dueAt: ts().notNull(),
+  status: text().notNull().default("open"), // open | kept | broken | dismissed
+  remindedAt: ts(),
+  customerUpdatedAt: ts(),
+  resolvedAt: ts(),
+  resolution: text(),
+  createdAt: created(),
+}, (t) => [index("promises_ws_idx").on(t.workspaceId, t.status, t.dueAt), index("promises_due_idx").on(t.status, t.dueAt), index("promises_conv_idx").on(t.conversationId), uniqueIndex("promises_message_idx").on(t.messageId, t.what)]);
+
+// ---------- integrations ----------
+/** Accounts connected through OAuth: Google (Calendar and Meet), Meta, Slack. */
+export const connections = pgTable("connections", {
+  id: text().primaryKey(),
+  workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  provider: text().notNull(), // google | meta
+  account: text().notNull(),
+  tokens: sealedJson().$type<{ accessToken?: string; refreshToken?: string; expiresAt?: number }>().notNull(),
+  assets: sealedJson().$type<Asset[]>().notNull().default([]),
+  scopes: text().notNull().default(""),
+  status: text().notNull().default("ok"), // ok | reconnect
+  error: text(),
+  createdBy: text(),
+  createdAt: created(),
+  updatedAt: created(),
+}, (t) => [uniqueIndex("connections_account_idx").on(t.workspaceId, t.provider, t.account)]);
+
+export const bookings = pgTable("bookings", {
+  id: text().primaryKey(),
+  workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  agentId: text().notNull(),
+  conversationId: text(),
+  connectionId: text().notNull(),
+  calendarId: text().notNull(),
+  eventId: text().notNull(),
+  title: text().notNull(),
+  startAt: ts().notNull(),
+  endAt: ts().notNull(),
+  name: text(),
+  email: text().notNull(),
+  meetUrl: text(),
+  eventUrl: text(),
+  status: text().notNull().default("booked"), // booked | cancelled
+  createdAt: created(),
+}, (t) => [index("bookings_ws_idx").on(t.workspaceId, t.startAt), index("bookings_conv_idx").on(t.conversationId)]);
+
+/** Single-use links sent by email (password resets). */
+export const authTokens = pgTable("auth_tokens", {
+  id: text().primaryKey(),
+  userId: text().notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text().notNull(),
+  tokenHash: text().notNull(),
+  expiresAt: ts().notNull(),
+  createdAt: created(),
+}, (t) => [uniqueIndex("auth_tokens_hash_idx").on(t.tokenHash), index("auth_tokens_user_idx").on(t.userId)]);
 
 // ---------- developer platform ----------
 export const apiKeys = pgTable("api_keys", {

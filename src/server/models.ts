@@ -6,10 +6,10 @@ import type { Appearance, Security, Schedule, AgentSnapshot } from "./types";
 
 export const DEFAULT_APPEARANCE: Appearance = {
   displayName: "Assistant",
-  accent: "#FF5B37",
+  accent: "#5B2BFF",
   theme: "light",
   position: "right",
-  welcome: "Hi there! 👋 Ask me anything.",
+  welcome: "Hi there! Ask me anything.",
   placeholder: "Type your question…",
   starters: [],
   avatar: "spark",
@@ -83,6 +83,7 @@ export function newWorkspace(name?: string): Workspace {
       { id: newId("mac"), title: "Resolved?", body: "Is there anything else I can help you with today?" },
     ],
     tags: ["billing", "bug", "feature request", "urgent"],
+    promiseSettings: { enabled: true, remindMinutes: 60, updateCustomer: false, showCustomer: true },
     statuses: ["open", "pending", "resolved", "closed"],
     customRoles: [],
     privacy: { retentionDays: 0, redactPII: false },

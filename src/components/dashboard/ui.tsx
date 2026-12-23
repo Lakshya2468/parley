@@ -119,7 +119,8 @@ export function ModalHost() {
 
 // ---------- form fields (uncontrolled, read with readForm) ----------
 export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
-  return <div><label className="label">{label}</label>{children}{hint ? <div className="hint">{hint}</div> : null}</div>;
+  // A real <label> around the control, so clicking the text focuses it and screen readers announce it.
+  return <div><label className="block"><span className="label">{label}</span>{children}</label>{hint ? <div className="hint">{hint}</div> : null}</div>;
 }
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & { k?: string; list?: boolean };
 export function Input({ k, value, list, className, ...rest }: InputProps) {

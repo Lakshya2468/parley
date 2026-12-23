@@ -1,12 +1,12 @@
 // Helpdesk: conversation messages, human handoff, routing rules, schedules, leads, CSAT.
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db, T, getWorkspace, patchConv, patchWorkspace, insertLead, membersOf, type Conversation, type Message, type Workspace, type Lead, type User } from "./repo";
 import * as RT from "./realtime";
 import { emit, redact, safeFetch } from "./platform";
 import { createTicket } from "./integrations/helpdesks";
 import { newId, now, errMsg } from "./util";
 import { background } from "./background";
-import type { UiBlock, AgentAction } from "./types";
+import type { UiBlock, AgentAction, Contact } from "./types";
 
 export function publicMessage(m: Message) {
   return { id: m.id, role: m.role, content: m.content, at: m.at, ui: m.ui, sources: m.sources, author: m.author, rating: m.rating };
@@ -36,6 +36,19 @@ async function shouldRedact(workspaceId: string) {
 }
 export const forgetPrivacy = (workspaceId: string) => privacyCache.delete(workspaceId);
 
+/** The AI answers these; in every other status (including custom ones) a person owns the conversation. */
+export const AI_STATUSES = ["bot", "resolved", "closed"];
+
+const TRUSTED = ["verified", "emailVerified", "userId", "metadata"];
+/**
+ * Merge details a customer (or the AI on their behalf) typed in. These are claims, not proof: they can never
+ * mark someone as verified, nor change the identity of a customer the website has already verified.
+ */
+export function mergeClaimed(contact: Contact, claimed: Record<string, unknown>): Contact {
+  const fresh = Object.fromEntries(Object.entries(claimed).filter(([k, v]) => !TRUSTED.includes(k) && v !== undefined && v !== ""));
+  return contact.verified ? { ...fresh, ...contact } : { ...contact, ...fresh };
+}
+
 export async function addMessage(conv: Conversation, msg: Omit<Message, "id" | "at"> & Partial<Pick<Message, "id" | "at">>) {
   const m: Message = { id: newId("msg"), at: now(), ...msg } as Message;
   if (!conv.ephemeral && (m.role === "user" || m.role === "human") && typeof m.content === "string" && (await shouldRedact(conv.workspaceId))) m.content = redact(m.content);
@@ -44,13 +57,16 @@ export async function addMessage(conv: Conversation, msg: Omit<Message, "id" | "
     updatedAt: m.at, messageCount: conv.messages.length, preview: (m.content || "").slice(0, 140), title: titleFor(conv),
   };
   if (m.role === "user") patch.hasUserMessage = true;
-  if (m.role === "user" && conv.status !== "bot") patch.unread = (conv.unread || 0) + 1;
+  // Writing again after a conversation was resolved starts it up again with the AI.
+  if (m.role === "user" && ["resolved", "closed"].includes(conv.status)) { patch.status = "bot"; patch.resolvedAt = null; }
+  else if (m.role === "user" && conv.status !== "bot") patch.unread = (conv.unread || 0) + 1;
   if (conv.ephemeral || conv.channel === "test") { Object.assign(conv, patch); return m; } // test runs stay private
   await db().insert(T.messages).values({ ...m, conversationId: conv.id, workspaceId: conv.workspaceId, content: m.content || "" } as any);
   await patchConv(conv, patch);
   await RT.toWorkspace(conv.workspaceId, "message", { conversationId: conv.id, message: m, conversation: summary(conv) });
   if (m.role === "human" || m.role === "system") await RT.toConversation(conv.id, "message", { message: publicMessage(m) });
   emit(conv.workspaceId, "message.created", { conversationId: conv.id, agentId: conv.agentId, message: publicMessage(m) });
+  if ((m.role === "human" || m.role === "assistant") && conv.channel !== "playground") background(async () => (await import("./promises")).observe(conv, m), "promise tracking");
   return m;
 }
 
@@ -159,7 +175,7 @@ export async function createExternalTicket(target: string, cfg: Record<string, a
     handoff.external = { target, ok: true, id: r.id ?? null, url: r.url || null, at: now() };
   } catch (e) {
     handoff.external = { target, ok: false, error: errMsg(e).slice(0, 300), at: now() };
-    console.warn(`[parley] ${target} ticket failed:`, errMsg(e));
+    console.warn(`[beyond] ${target} ticket failed:`, errMsg(e));
   }
   await patchConv(conv, { handoff });
   await RT.toWorkspace(conv.workspaceId, "conversation", summary(conv));
@@ -177,7 +193,13 @@ export async function staffReply(conv: Conversation, user: Pick<User, "id" | "na
   try {
     const { deliverToChannel } = await import("./channels/deliver");
     await deliverToChannel(conv, content, user);
-  } catch (e) { console.warn(`[parley] delivery to ${conv.channel} failed:`, errMsg(e)); }
+  } catch (e) {
+    // Tell the teammate: silently dropping a reply is worse than an error.
+    console.warn(`[beyond] delivery to ${conv.channel} failed:`, errMsg(e));
+    m.trace = { delivery: { ok: false, error: errMsg(e).slice(0, 300) } };
+    await db().update(T.messages).set({ trace: m.trace }).where(eq(T.messages.id, m.id));
+    await RT.toWorkspace(conv.workspaceId, "message", { conversationId: conv.id, message: m, conversation: summary(conv) });
+  }
   return m;
 }
 
@@ -191,7 +213,7 @@ export async function handBackToAi(conv: Conversation) {
 const pick = (o: Record<string, string>, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
 export async function saveLead(conv: Conversation, data: Record<string, unknown>, source = "form") {
   const clean = Object.fromEntries(Object.entries(data || {}).filter(([, v]) => v && typeof v === "string").map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 500)]));
-  await patchConv(conv, { contact: { ...conv.contact, ...pick(clean, ["name", "email", "phone"]) } });
+  await patchConv(conv, { contact: mergeClaimed(conv.contact, pick(clean, ["name", "email", "phone"])) });
   if (conv.ephemeral) return null;
   const lead: Lead = { id: newId("led"), workspaceId: conv.workspaceId, agentId: conv.agentId, conversationId: conv.id, channel: conv.channel, source, ...clean, createdAt: now() };
   await insertLead(lead);
@@ -211,6 +233,6 @@ export async function findByExternal(agentId: string, channel: string, externalI
   const { ne } = await import("drizzle-orm");
   const [row] = await db().select({ id: T.conversations.id }).from(T.conversations)
     .where(and(eq(T.conversations.agentId, agentId), eq(T.conversations.channel, channel), eq(T.conversations.externalId, externalId), ne(T.conversations.status, "closed")))
-    .orderBy(T.conversations.createdAt).limit(1);
+    .orderBy(desc(T.conversations.createdAt)).limit(1);
   return row?.id ?? null;
 }

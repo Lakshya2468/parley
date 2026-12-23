@@ -15,6 +15,20 @@
       "when": 1796312994309,
       "tag": "0001_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797963048708,
+      "tag": "0002_promises_integrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797963277440,
+      "tag": "0003_rls_and_channel_lookup",
+      "breakpoints": true
     }
   ]
 }

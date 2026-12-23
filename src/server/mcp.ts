@@ -1,10 +1,11 @@
-// MCP server (Streamable HTTP, JSON responses) so Claude, ChatGPT and other MCP clients can run Parley.
+// MCP server (Streamable HTTP, JSON responses) so Claude, ChatGPT and other MCP clients can run Beyond.
 import { and, desc, eq, ne, gt, type SQL } from "drizzle-orm";
 import { json, text, type Router } from "./http";
 import { apiKeyFromRequest } from "./auth";
 import { db, T, getAgent, getConv, getWorkspace, withSources, leadsOf, type Workspace, type ApiKey, type Conversation } from "./repo";
 import { reply, startConversation } from "./engine";
-import { summary, staffReply, setStatus } from "./helpdesk";
+import { summary, staffReply, setStatus, handBackToAi } from "./helpdesk";
+import { listPromises } from "./promises";
 import { metrics } from "./analytics";
 import { addSource } from "./knowledge";
 import { audit } from "./platform";
@@ -30,7 +31,7 @@ function tools(ws: Workspace, key: ApiKey): McpTool[] {
   const apiUser = { id: `api:${key.id}`, name: key.name };
   const who = { workspace: ws, apiKey: key };
   return [
-    { name: "list_agents", description: "List the AI agents in this Parley workspace.", inputSchema: { type: "object", properties: {} },
+    { name: "list_agents", description: "List the AI agents in this Beyond workspace.", inputSchema: { type: "object", properties: {} },
       run: async () => {
         const list = await db().select().from(T.agents).where(eq(T.agents.workspaceId, ws.id));
         return Promise.all(list.map(async (a) => ({ id: a.id, name: a.name, sources: (await withSources(a)).sources.length, procedures: a.procedures.length, channels: Object.keys(a.channels).filter((k) => a.channels[k]?.enabled) })));
@@ -64,7 +65,8 @@ function tools(ws: Workspace, key: ApiKey): McpTool[] {
     { name: "set_conversation_status", description: "Change a conversation's status: open, pending, resolved, closed, or bot (hand back to AI).", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["open", "pending", "resolved", "closed", "bot"] } }, required: ["id", "status"] },
       run: async ({ id, status }) => {
         if (!["open", "pending", "resolved", "closed", "bot"].includes(status)) throw new Error("Invalid status");
-        await setStatus(await convOf(id), status, apiUser.id);
+        const c = await convOf(id);
+        if (status === "bot") await handBackToAi(c); else await setStatus(c, status, apiUser.id);
         return { ok: true };
       } },
     { name: "place_call", description: "Have an agent phone a customer (Twilio). Give the number in international format and the purpose of the call.", inputSchema: { type: "object", properties: { agentId: { type: "string" }, to: { type: "string", description: "+14155550123" }, purpose: { type: "string" }, name: { type: "string" } }, required: ["agentId", "to", "purpose"] },
@@ -74,6 +76,8 @@ function tools(ws: Workspace, key: ApiKey): McpTool[] {
         await audit(who, "call.place", r.conversationId, { to: a.to, via: "mcp" });
         return r;
       } },
+    { name: "list_promises", description: "Commitments made to customers and whether they were kept. status: open | broken | kept.", inputSchema: { type: "object", properties: { status: { type: "string" } } },
+      run: ({ status }) => listPromises(ws.id, { status, limit: 100 }) },
     { name: "list_leads", description: "List captured leads (newest first).", inputSchema: { type: "object", properties: { limit: { type: "integer" } } },
       run: ({ limit = 25 }) => leadsOf(ws.id, null, Math.min(Number(limit) || 25, 200)) },
     { name: "get_analytics", description: "Workspace metrics: volume, AI resolution rate, escalations, CSAT, response times, topics.", inputSchema: { type: "object", properties: { days: { type: "integer" }, agentId: { type: "string" } } },
@@ -94,7 +98,7 @@ async function handle(msg: any, ws: Workspace, key: ApiKey) {
   const p = msg.params || {};
   switch (msg.method) {
     case "initialize":
-      return { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[1], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "parley", title: "Parley", version: "1.0.0" }, instructions: `Parley workspace "${ws.name}". Use list_agents first, then ask_agent, the inbox tools, analytics or add_knowledge.` };
+      return { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[1], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "beyond", title: "Beyond", version: "1.0.0" }, instructions: `Beyond workspace "${ws.name}". Use list_agents first, then ask_agent, the inbox tools, analytics or add_knowledge.` };
     case "ping": return {};
     case "tools/list": return { tools: tools(ws, key).map(({ run: _r, ...t }) => t) };
     case "tools/call": {
@@ -115,7 +119,7 @@ export function mount(router: Router) {
   router.get("/mcp", () => json({ error: "Use POST (Streamable HTTP, JSON responses)." }, 405, { allow: "POST" }));
   router.post("/mcp", async (ctx) => {
     const key = await apiKeyFromRequest(ctx.req);
-    if (!key) return json({ jsonrpc: "2.0", error: { code: -32001, message: "Missing or invalid API key (Authorization: Bearer prl_…)" }, id: null }, 401, { "www-authenticate": 'Bearer realm="parley"' });
+    if (!key) return json({ jsonrpc: "2.0", error: { code: -32001, message: "Missing or invalid API key (Authorization: Bearer byd_…)" }, id: null }, 401, { "www-authenticate": 'Bearer realm="beyond"' });
     const ws = await getWorkspace(key.workspaceId);
     if (!ws) return json({ jsonrpc: "2.0", error: { code: -32001, message: "API key's workspace no longer exists" }, id: null }, 401);
     if (!(await rateLimit(`mcp:${key.id}`, 120))) return json({ jsonrpc: "2.0", error: { code: -32000, message: "Rate limit exceeded" }, id: null }, 429);

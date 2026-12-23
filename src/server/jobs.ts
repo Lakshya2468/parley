@@ -6,6 +6,7 @@ import * as AI from "./ai";
 import { pollAll } from "./channels/email";
 import { audit as runAudit } from "./backstage";
 import { refreshSource } from "./knowledge";
+import { sweep } from "./promises";
 import { pruneEvents } from "./realtime";
 import { pruneLimits, rateLimit } from "./limits";
 import { errMsg } from "./util";
@@ -25,7 +26,7 @@ export async function retention() {
     if (!(days > 0)) continue;
     const cutoff = new Date(Date.now() - days * 864e5).toISOString();
     const r = await db().delete(T.conversations).where(and(eq(T.conversations.workspaceId, ws.id), lt(T.conversations.updatedAt, cutoff))).returning({ id: T.conversations.id });
-    if (r.length) console.log(`[parley] retention: removed ${r.length} conversations in ${ws.name}`);
+    if (r.length) console.log(`[beyond] retention: removed ${r.length} conversations in ${ws.name}`);
     removed += r.length;
   }
   return { removed };
@@ -38,7 +39,7 @@ export async function audits() {
   const all = await db().select().from(T.workspaces).where(ne(T.workspaces.auditsEnabled, false));
   for (const ws of all) {
     if (ws.lastAuditAt && Date.now() - new Date(ws.lastAuditAt).getTime() < 24 * HOUR) continue;
-    made += await runAudit(ws).catch((e) => { console.warn("[parley] audit:", errMsg(e)); return 0; });
+    made += await runAudit(ws).catch((e) => { console.warn("[beyond] audit:", errMsg(e)); return 0; });
   }
   return { suggestions: made };
 }
@@ -61,9 +62,14 @@ export async function refresh({ max = 10 } = {}) {
   return { refreshed: done };
 }
 
+/** Remind owners of promises coming due and follow up on the ones that were missed. */
+export const promises = () => sweep();
+
 export async function housekeeping() {
   await pruneEvents(2 * HOUR);
   await pruneLimits();
+  await db().delete(T.authTokens).where(lt(T.authTokens.expiresAt, new Date().toISOString()));
+  await db().delete(T.sessions).where(lt(T.sessions.expiresAt, new Date().toISOString()));
   await db().delete(T.jobs).where(lt(T.jobs.updatedAt, new Date(Date.now() - 24 * HOUR).toISOString()));
   return { ok: true };
 }
@@ -72,12 +78,12 @@ export async function hourly() {
   const out: Record<string, unknown> = {};
   for (const [name, fn] of Object.entries({ retention, audits, refresh, housekeeping })) {
     try { out[name] = await fn(); }
-    catch (e) { out[name] = { error: errMsg(e) }; console.warn(`[parley] job ${name}:`, errMsg(e)); }
+    catch (e) { out[name] = { error: errMsg(e) }; console.warn(`[beyond] job ${name}:`, errMsg(e)); }
   }
   return out;
 }
 
-export const JOBS: Record<string, () => Promise<unknown>> = { "email-poll": emailPoll, hourly };
+export const JOBS: Record<string, () => Promise<unknown>> = { "email-poll": emailPoll, promises, hourly };
 
 /** Run a job unless another instance ran it within `lockMs`. */
 export async function runJob(name: string, lockMs = 50_000) {

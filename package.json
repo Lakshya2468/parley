@@ -1,7 +1,7 @@
 {
-  "name": "parley",
+  "name": "beyond",
   "version": "1.0.0",
-  "description": "Parley: AI customer-support agents with actions, helpdesk and omnichannel deployment.",
+  "description": "Beyond: AI customer-support agents with actions, helpdesk and omnichannel deployment.",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx scripts/migrate.ts"
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "node --conditions=react-server --import tsx scripts/demo/seed.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

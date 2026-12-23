@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parley-unit-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "beyond-unit-"));
 const mock = inject("mockBase");
 Object.assign(process.env, {
-  PARLEY_DATA_DIR: dir, PARLEY_ALLOW_PRIVATE_URLS: "1", PARLEY_METERED: "1", DATABASE_URL: "",
+  BEYOND_DATA_DIR: dir, BEYOND_ALLOW_PRIVATE_URLS: "1", BEYOND_METERED: "1", DATABASE_URL: "",
   CALENDLY_API_BASE: `${mock}/calendly`, STRIPE_API_BASE: `${mock}/stripe`, STRIPE_SECRET_KEY: "sk_test_mock",
 });
 

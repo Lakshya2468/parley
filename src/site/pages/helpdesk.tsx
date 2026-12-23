@@ -1,10 +1,10 @@
-// Generated from the original server-rendered page; edit freely.
+import { Shot } from "../shot";
 import type { PageProps } from "../types";
 
 export default function HelpdeskPage({ act }: PageProps) {
   return (
     <>
-      <section className="opener">
+      <section className="opener opener--split">
         <div className="container opener-grid">
           <div className="opener-text">
             <nav className="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/product">Product</a></li><li><a href="/product/helpdesk" aria-current="page">Helpdesk</a></li></ol></nav>
@@ -12,6 +12,7 @@ export default function HelpdeskPage({ act }: PageProps) {
             <p className="lead">When the agent should step back, the conversation lands in a shared inbox with the whole transcript.</p>
             <div className="actions"><a className="btn btn--ink" href={act.href}>{act.label}</a></div>
           </div>
+          <div className="opener-visual"><Shot name="inbox" eager alt="The inbox: conversations from every channel, with a WhatsApp refund question open" /></div>
         </div>
       </section><section className="row">
         <div className="container row-grid">
@@ -30,7 +31,7 @@ export default function HelpdeskPage({ act }: PageProps) {
         </div>
       </section><section className="qa" id="questions">
         <div className="container qa-grid">
-          <h2>Before you spend a credit</h2>
+          <h2>Good questions</h2>
           <div className="qa-list"><details className="qa-item"><summary><h3>Does a human reply stop the AI?</h3></summary><div className="qa-answer"><p>Yes. When a teammate replies, the agent pauses on that conversation until someone hands it back.</p></div></details><details className="qa-item"><summary><h3>Can handoffs go to Zendesk or Freshdesk?</h3></summary><div className="qa-answer"><p>Yes. A handoff can open a ticket in Zendesk, Freshdesk, HubSpot, Salesforce, Intercom, Zoho Desk, Gorgias, Help Scout or Odoo, with the transcript attached.</p></div></details><details className="qa-item"><summary><h3>What happens outside business hours?</h3></summary><div className="qa-answer"><p>Set your hours per workspace. If a customer asks for a person when nobody is on, the agent says the team is offline and asks for an email so a teammate can reply later.</p></div></details></div>
         </div>
       </section><section className="close board">

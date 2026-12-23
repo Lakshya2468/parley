@@ -1,6 +1,7 @@
 // Server side of the sign-in pages: decides the mode and sends signed-in people on.
 import { redirect } from "next/navigation";
-import { ssoConfigured } from "@/server/auth";
+import { ssoConfigured, ssoLabel } from "@/server/auth";
+import { mailConfigured } from "@/server/mail";
 import { signupsOpen } from "@/server/routes/auth";
 import { getDb } from "@/server/db";
 import { db, T, getWorkspace, userByEmail } from "@/server/repo";
@@ -26,5 +27,5 @@ export async function AuthPage({ mode: wanted, token, error, plan }: { mode: Aut
       ? { email: inv.email, role: inv.role, workspace: (await getWorkspace(inv.workspaceId))?.name, hasAccount: !!(await userByEmail(inv.email)) }
       : { error: "This invite link is invalid or has expired." };
   }
-  return <AuthForm mode={mode} ssoConfigured={ssoConfigured()} signupsOpen={signupsOpen()} signedIn={!!state.user} invite={invite} inviteToken={token} error={error} plan={plan} />;
+  return <AuthForm mode={mode} ssoConfigured={ssoConfigured()} ssoLabel={ssoLabel()} mailReady={mailConfigured()} signupsOpen={signupsOpen()} signedIn={!!state.user} invite={invite} inviteToken={token} error={error} plan={plan} />;
 }

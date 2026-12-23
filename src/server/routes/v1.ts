@@ -8,6 +8,7 @@ import { metrics } from "../analytics";
 import { addSource, fetchPage } from "../knowledge";
 import { audit } from "../platform";
 import { placeCall } from "../channels/twilio";
+import { listPromises } from "../promises";
 import { db, T, getAgent, getConv, patchConv, bumpKnowledge, leadsOf, type Workspace, type ApiKey, type Conversation } from "../repo";
 import { now, errMsg } from "../util";
 
@@ -48,7 +49,7 @@ export function mount(r: Router) {
     const agent = await agentOf(ctx, b.agentId);
     if (!b.message || typeof b.message !== "string") fail(400, "message is required");
     if (b.message.length > 8000) fail(413, "message is too long (8000 characters max)");
-    const contact = b.contact && typeof b.contact === "object" ? Object.fromEntries(Object.entries(b.contact).filter(([, v]) => typeof v === "string").map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 500)])) : {};
+    const contact = b.contact && typeof b.contact === "object" ? Object.fromEntries(Object.entries(b.contact).filter(([k, v]) => typeof v === "string" && !["verified", "emailVerified"].includes(k)).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 500)])) : {};
     let conv: Conversation;
     if (b.conversationId) {
       conv = await convOf(ctx, b.conversationId);
@@ -113,6 +114,7 @@ export function mount(r: Router) {
     } catch (e) { fail(400, errMsg(e)); }
   });
 
+  r.get("/api/v1/promises", async (ctx) => { need(ctx); await limited(ctx); return json({ data: await listPromises(ctx.workspace.id, { status: ctx.query.get("status") || undefined, limit: 500 }) }); });
   r.get("/api/v1/leads", async (ctx) => { need(ctx); await limited(ctx); return json({ data: await leadsOf(ctx.workspace.id, ctx.query.get("agentId"), 1000) }); });
   r.get("/api/v1/analytics", async (ctx) => {
     need(ctx); await limited(ctx);

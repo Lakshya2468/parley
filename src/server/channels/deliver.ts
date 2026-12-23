@@ -16,7 +16,7 @@ export async function deliverToChannel(conv: Conversation, body: string, user: P
     }
     case "whatsapp": case "messenger": case "instagram": {
       const cfg = ch[conv.channel];
-      if (cfg?.enabled && conv.externalId) await (await import("./meta")).send(conv.channel, cfg, conv.externalId, body);
+      if (cfg?.enabled && conv.externalId) await (await import("./meta")).sendStaff(conv.channel, cfg, conv, body);
       return;
     }
     case "sms": {

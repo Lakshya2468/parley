@@ -10,22 +10,23 @@ export const ICON = {
   chevron: <Svg size={16}><path d="m6 9 6 6 6-6" /></Svg>,
   menu: <Svg><path d="M4 7h16M4 12h16M4 17h16" /></Svg>,
   close: <Svg><path d="M18 6 6 18M6 6l12 12" /></Svg>,
+  arrow: <Svg size={18}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>,
   sun: <Svg><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></Svg>,
   moon: <Svg><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></Svg>,
 };
 
-export const Mark = () => (
-  <svg className="mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" className="mark-bg" /><path className="mark-fg" d="M9 11.5a3.5 3.5 0 0 1 3.5-3.5h7A3.5 3.5 0 0 1 23 11.5v5a3.5 3.5 0 0 1-3.5 3.5H15l-4.5 4v-4.3A3.5 3.5 0 0 1 9 16.5z" /></svg>
-);
+// The same file as the favicon and the dashboard mark.
+export const Mark = ({ size = 28 }: { size?: number }) => <img className="mark" src="/favicon.svg" width={size} height={size} alt="" />;
 
 export function SiteHeader({ path, section, state }: { path: string; section?: string; state: SiteState }) {
   const act = primaryAction(state);
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
+      {path === "/" && <a className="announce" href="/product/promises">New: Promises. <span>Beyond remembers what you told your customers</span></a>}
       <header className="site-header" data-header>
         <div className="container header-row">
-          <a className="wordmark" href="/" aria-label="Parley home"><Mark /><span>Parley</span></a>
+          <a className="wordmark" href="/" aria-label="Beyond home"><Mark /><span>Beyond</span></a>
           <nav className="primary-nav" aria-label="Main">
             <ul className="nav-list">
               {MENU.map((item) => item.href ? (
@@ -61,7 +62,7 @@ export function SiteHeader({ path, section, state }: { path: string; section?: s
         </div>
       </header>
       <dialog className="drawer" data-drawer aria-label="Menu">
-        <div className="drawer-head"><a className="wordmark" href="/" aria-label="Parley home"><Mark /><span>Parley</span></a><button className="icon-btn" type="button" data-drawer-close aria-label="Close menu">{ICON.close}</button></div>
+        <div className="drawer-head"><a className="wordmark" href="/" aria-label="Beyond home"><Mark /><span>Beyond</span></a><button className="icon-btn" type="button" data-drawer-close aria-label="Close menu">{ICON.close}</button></div>
         <nav className="drawer-nav" aria-label="Mobile">
           {MENU.map((item) => item.href ? (
             <a className="drawer-link" href={item.href} key={item.id}>{item.label}</a>
@@ -93,8 +94,8 @@ export function SiteFooter({ state }: { state: SiteState }) {
     <footer className="site-footer" id="sitemap">
       <div className="container">
         <div className="footer-mast">
-          <a className="footer-word" href="/" aria-label="Parley home">Parley</a>
-          <p className="footer-line">AI support agents that answer from your docs and finish the job.</p>
+          <a className="footer-word" href="/" aria-label="Beyond home">Beyond</a>
+          <p className="footer-line">AI support that answers, acts, and keeps its word.</p>
         </div>
         <nav className="footer-map" aria-label="Sitemap">
           {FOOTER.map((col, i) => (
@@ -105,7 +106,7 @@ export function SiteFooter({ state }: { state: SiteState }) {
           ))}
         </nav>
         <div className="footer-base">
-          <p>© {year} Parley</p>
+          <p>© {year} Beyond</p>
           <p>{state.user ? <>Signed in as {state.user.email || state.user.name}. <a href="/app">Open dashboard</a></> : <a href="/login">Sign in</a>}</p>
           <button className="link-btn" type="button" data-mode-toggle aria-label="Switch to dark theme"><span className="when-light">Dark theme</span><span className="when-dark">Light theme</span></button>
         </div>

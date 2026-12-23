@@ -36,6 +36,7 @@ type Msg = {
   ui?: Block[]; sources?: { title: string; url: string | null }[]; id?: string; rating?: "up" | "down" | null;
   author?: { name?: string }; pending?: boolean; working?: boolean; error?: string; welcome?: boolean; noBubble?: boolean;
 };
+type Promised = { messageId: string; what: string; dueAt: string; status: string };
 type Session = { conversationId: string | null; token: string | null };
 let keySeq = 0;
 const nextKey = () => ++keySeq;
@@ -45,6 +46,7 @@ export function ChatWidget({ agentId }: { agentId: string }) {
   const [cfg, setCfg] = useState<any>(null);
   const [appearance, setAppearance] = useState<any>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [promises, setPromises] = useState<Promised[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
@@ -61,11 +63,15 @@ export function ChatWidget({ agentId }: { agentId: string }) {
   const resetRef = useRef<() => void>(() => {});
 
   const channel = mode?.preview ? "playground" : "web";
-  const storeKey = `parley:${agentId}:${channel}`;
+  const storeKey = `beyond:${agentId}:${channel}`;
   const storage = () => (mode?.preview ? sessionStorage : localStorage);
   const persist = () => { try { storage().setItem(storeKey, JSON.stringify(session.current)); } catch { /* storage may be blocked */ } };
 
-  const scroll = () => requestAnimationFrame(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; });
+  // New content may be drawn a frame or two after it is set, so the jump to the end also runs after the next draw.
+  const toEnd = useRef(false);
+  const jump = useCallback(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, []);
+  const scroll = useCallback(() => { toEnd.current = true; requestAnimationFrame(jump); }, [jump]);
+  useEffect(() => { if (toEnd.current) { toEnd.current = false; jump(); } }, [messages, promises, jump]);
   const update = (key: number, patch: Partial<Msg> | ((m: Msg) => Partial<Msg>)) =>
     setMessages((list) => list.map((m) => (m.key === key ? { ...m, ...(typeof patch === "function" ? patch(m) : patch) } : m)));
 
@@ -83,11 +89,15 @@ export function ChatWidget({ agentId }: { agentId: string }) {
   useEffect(() => {
     if (!appearance) return;
     const root = document.documentElement;
-    root.dataset.theme = appearance.theme === "dark" ? "dark" : "light";
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => { root.dataset.theme = appearance.theme === "dark" || (appearance.theme === "auto" && mq.matches) ? "dark" : "light"; };
+    apply();
+    mq.addEventListener("change", apply);
     root.lang = lang;
     root.style.setProperty("--accent", appearance.accent);
     root.style.setProperty("--accent-ink", contrastInk(appearance.accent));
     document.title = appearance.displayName || "Chat";
+    return () => mq.removeEventListener("change", apply);
   }, [appearance]);
 
   // ---------- live replies from a teammate ----------
@@ -101,14 +111,19 @@ export function ChatWidget({ agentId }: { agentId: string }) {
       const { message: m } = JSON.parse((e as MessageEvent).data);
       setMessages((list) => (list.some((x) => x.id && x.id === m.id) ? list : [...list, { ...m, key: nextKey() }]));
       scroll();
-      if (m.role === "human" && new URLSearchParams(location.search).get("embed") === "1") parent.postMessage({ type: "parley:unread" }, "*");
+      if (m.role === "human" && new URLSearchParams(location.search).get("embed") === "1") parent.postMessage({ type: "beyond:unread" }, "*");
+    });
+    es.addEventListener("promise", (e) => {
+      const p = JSON.parse((e as MessageEvent).data) as Promised;
+      setPromises((list) => [...list.filter((x) => !(x.messageId === p.messageId && x.what === p.what)), ...(p.status === "dismissed" ? [] : [p])]);
+      scroll();
     });
     es.addEventListener("status", (e) => {
       const d = JSON.parse((e as MessageEvent).data);
       if (d.csat) { setMessages((list) => [...list, { key: nextKey(), role: "assistant", content: "", noBubble: true, ui: [{ type: "csat" }] }]); scroll(); }
     });
     es.onerror = () => { es.close(); events.current = null; setTimeout(() => listenRef.current(), 4000); };
-  }, [agentId]);
+  }, [agentId, scroll]);
   useEffect(() => { listenRef.current = listen; }, [listen]);
   useEffect(() => () => { events.current?.close(); events.current = null; }, []);
 
@@ -127,14 +142,14 @@ export function ChatWidget({ agentId }: { agentId: string }) {
         const s = session.current;
         if (s.conversationId) {
           const h = await fetch(`/api/public/${agentId}/conversations/${s.conversationId}?token=${s.token}`);
-          if (h.ok) { const d = await h.json(); setMessages(d.messages.map((m: any) => ({ ...m, key: nextKey() }))); }
+          if (h.ok) { const d = await h.json(); setMessages(d.messages.map((m: any) => ({ ...m, key: nextKey() }))); setPromises(d.promises || []); }
           else session.current = { conversationId: null, token: null };
         }
         setCfg(c);
         setAppearance(c.appearance);
         listen();
         scroll();
-        if (mode.embedded) parent.postMessage({ type: "parley:ready", appearance: c.appearance }, "*");
+        if (mode.embedded) parent.postMessage({ type: "beyond:ready", appearance: c.appearance }, "*");
       } catch (err) { setLoadError((err as Error).message); }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,7 +210,7 @@ export function ChatWidget({ agentId }: { agentId: string }) {
     events.current?.close(); events.current = null;
     session.current = { conversationId: null, token: null };
     waitingShown.current = false;
-    setMessages([]);
+    setMessages([]); setPromises([]);
     persist();
     inputRef.current?.focus();
   };
@@ -206,11 +221,11 @@ export function ChatWidget({ agentId }: { agentId: string }) {
     if (!mode) return;
     const onMessage = (e: MessageEvent) => {
       if (mode.preview && e.origin === location.origin) {
-        if (e.data?.type === "parley:appearance") setAppearance(e.data.appearance);
-        if (e.data?.type === "parley:reset") resetRef.current();
+        if (e.data?.type === "beyond:appearance") setAppearance(e.data.appearance);
+        if (e.data?.type === "beyond:reset") resetRef.current();
       }
       // The host page passes signed identity via embed.js.
-      if (mode.embedded && e.source === parent && e.data?.type === "parley:identify") identity.current = e.data.identity || null;
+      if (mode.embedded && e.source === parent && e.data?.type === "beyond:identify") identity.current = e.data.identity || null;
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -245,6 +260,8 @@ export function ChatWidget({ agentId }: { agentId: string }) {
   const a = appearance;
   const br = cfg?.whiteLabel ? cfg.branding : null;
   const visible = messages.filter((m) => !(m.role === "user" && /^\[(Form submitted|Customer pressed)/.test(m.content)));
+  // Once a teammate has joined, the header says who the customer is talking to.
+  const helper = [...messages].reverse().find((m) => m.role === "human" || m.role === "assistant");
   const showStarters = a && !busy && !messages.some((m) => m.role === "user");
   const placeholder = listening ? t("listening") : a?.placeholder && a.placeholder !== "Type your question…" ? a.placeholder : t("placeholder");
 
@@ -256,7 +273,7 @@ export function ChatWidget({ agentId }: { agentId: string }) {
           : <div className="avatar" id="avatar" aria-hidden="true">{a ? AVATARS[a.avatar] || AVATARS.spark : null}</div>}
         <div className="who">
           <div className="name" id="name">{a?.displayName || "Assistant"}</div>
-          <div className="status"><span className="dot" id="dot" /><span id="statusText">{a ? t(demo ? "demo" : "online") : ""}</span></div>
+          <div className="status"><span className="dot" id="dot" /><span id="statusText">{a ? (helper?.role === "human" && helper.author?.name ? helper.author.name : t(demo ? "demo" : "online")) : ""}</span></div>
         </div>
         <button className="icon-btn" id="humanBtn" title={t("human")} aria-label="Talk to a person" onClick={human}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
@@ -264,7 +281,7 @@ export function ChatWidget({ agentId }: { agentId: string }) {
         <button className="icon-btn" id="resetBtn" title={t("newChat")} aria-label="Start a new conversation" onClick={reset}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
         </button>
-        <button className="icon-btn" id="closeBtn" title="Close" aria-label="Close chat" onClick={() => parent.postMessage({ type: "parley:close" }, "*")}>
+        <button className="icon-btn" id="closeBtn" title="Close" aria-label="Close chat" onClick={() => parent.postMessage({ type: "beyond:close" }, "*")}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </header>
@@ -273,7 +290,7 @@ export function ChatWidget({ agentId }: { agentId: string }) {
         {loadError ? <p className="error p-4">{loadError}</p> : a ? (
           <>
             <Bubble m={{ key: 0, role: "assistant", content: a.welcome || "Hi! How can I help?", welcome: true }} appearance={a} ask={ask} post={post} />
-            {visible.map((m) => <Bubble key={m.key} m={m} appearance={a} ask={ask} post={post} onRate={(rating) => update(m.key, { rating })} />)}
+            {visible.map((m) => <Bubble key={m.key} m={m} appearance={a} ask={ask} post={post} onRate={(rating) => update(m.key, { rating })} promises={m.id ? promises.filter((p) => p.messageId === m.id) : undefined} />)}
           </>
         ) : null}
       </main>
@@ -293,7 +310,7 @@ export function ChatWidget({ agentId }: { agentId: string }) {
         </button>
       </form>
       <div className="brand" id="brand">
-        {!cfg ? null : br ? (br.name ? (safeUrl(br.url) ? <a href={br.url} target="_blank" rel="noopener">{br.name}</a> : br.name) : null) : <>{t("powered")} <b>Parley</b></>}
+        {!cfg ? null : br ? (br.name ? (safeUrl(br.url) ? <a href={br.url} target="_blank" rel="noopener">{br.name}</a> : br.name) : null) : <>{t("powered")} <b>Beyond</b></>}
       </div>
     </div>
   );
@@ -302,7 +319,7 @@ export function ChatWidget({ agentId }: { agentId: string }) {
 type Ask = (q: string | null, extra?: Record<string, unknown>) => void;
 type Post = (path: string, body: Record<string, unknown>) => Promise<any>;
 
-function Bubble({ m, appearance, ask, post, onRate }: { m: Msg; appearance: any; ask: Ask; post: Post; onRate?: (r: "up" | "down" | null) => void }) {
+function Bubble({ m, appearance, ask, post, onRate, promises }: { m: Msg; appearance: any; ask: Ask; post: Post; onRate?: (r: "up" | "down" | null) => void; promises?: Promised[] }) {
   if (m.role === "system") return <div className="sys">{m.content}</div>;
   const finished = !m.welcome && m.role === "assistant" && !m.pending && !m.error && !!m.content;
   return (
@@ -316,6 +333,12 @@ function Bubble({ m, appearance, ask, post, onRate }: { m: Msg; appearance: any;
             : <><span className="typing"><i /><i /><i /></span>{m.working ? <span className="working">…</span> : null}</>}
         </div>
       )}
+      {promises?.map((p) => (
+        <div key={p.what} className={`kept ${p.status === "kept" ? "done" : ""}`} title={p.what}>
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20.5 11.5a8.5 8.5 0 1 1-4.6-7" /><path d="M8.5 11.5l3 3L21 5" /></svg>
+          {p.status === "kept" ? "Done" : p.status === "broken" ? "Taking longer than we said" : `By ${new Date(p.dueAt).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`}
+        </div>
+      ))}
       <div className="blocks">{(m.ui || []).map((b, i) => <UiBlock key={i} b={b} ask={ask} post={post} />)}</div>
       <div className="meta">{finished ? <Meta m={m} appearance={appearance} post={post} onRate={onRate} /> : null}</div>
     </div>

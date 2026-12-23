@@ -78,7 +78,7 @@ export async function audit(ws: Workspace) {
         await createSuggestion({ workspaceId: ws.id, agentId: a.id, kind: "qa", title: `Add Q&A: ${p.question}`, rationale: p.rationale || "Recurring unanswered question", payload: { question: p.question, answer: p.answer }, source: "audit" });
         made++;
       }
-    } catch (e) { console.warn("[parley] audit failed:", errMsg(e)); }
+    } catch (e) { console.warn("[beyond] audit failed:", errMsg(e)); }
   }
   await patchWorkspace(ws, { lastAuditAt: now() });
   return made;

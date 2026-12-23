@@ -1,4 +1,4 @@
-// Generated from the original server-rendered page; edit freely.
+import { Shot } from "../shot";
 import type { PageProps } from "../types";
 
 export default function EcommercePage({ act }: PageProps) {
@@ -7,14 +7,12 @@ export default function EcommercePage({ act }: PageProps) {
       <section className="opener opener--split">
         <div className="container opener-grid">
           <div className="opener-text">
-            <nav className="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/solutions/ecommerce" aria-current="page">Parley for online shops</a></li></ol></nav>
+            <nav className="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/solutions/ecommerce" aria-current="page">Beyond for online shops</a></li></ol></nav>
             <h1>Where is my order, answered all night</h1>
             <p className="lead">Order status, returns and delivery questions, answered from your own policies and your Shopify store.</p>
             <div className="actions"><a className="btn btn--ink" href={act.href}>{act.label}</a></div>
           </div>
-          <div className="opener-visual"><figure className="shot stock shot--portrait" data-slot="widget" data-kind="product" data-alt="The chat widget for a sample kitchen shop with three suggested questions">
-              <img src="/site/img/widget-480.webp" srcSet="/site/img/widget-480.webp 480w, /site/img/widget-800.webp 800w" sizes="(min-width: 60rem) 58vw, 100vw" width="800" height="1218" alt="The chat widget for a sample kitchen shop with three suggested questions" fetchPriority="high" />
-            </figure></div>
+          <div className="opener-visual"><Shot name="widget" className="shot--portrait" eager alt="The chat widget for a sample kitchen shop with three suggested questions" /></div>
         </div>
       </section><section className="row">
         <div className="container row-grid">
@@ -24,9 +22,7 @@ export default function EcommercePage({ act }: PageProps) {
       </section><section className="row">
         <div className="container row-grid">
           <div className="row-text"><h2>Returns without the back-and-forth</h2><p>The returns procedure checks the order, asks for the reason, shows a summary and waits for a yes.</p></div>
-          <div className="row-proof"><figure className="shot stock " data-slot="procedures" data-kind="product" data-alt="The Procedures tab: the return and refund procedure written as numbered steps with its limits">
-              <img src="/site/img/procedures-900.webp" srcSet="/site/img/procedures-900.webp 900w, /site/img/procedures-1600.webp 1600w" sizes="(min-width: 60rem) 58vw, 100vw" width="1600" height="667" alt="The Procedures tab: the return and refund procedure written as numbered steps with its limits" loading="lazy" decoding="async" />
-            </figure></div>
+          <div className="row-proof"><Shot name="procedures" alt="The Procedures tab: the return and refund procedure written as numbered steps with its limits" /></div>
         </div>
       </section><section className="close board">
         <div className="container close-grid">

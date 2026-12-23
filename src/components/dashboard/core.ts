@@ -2,12 +2,12 @@
 import { readSse } from "@/lib/md";
 export { markdown, esc } from "@/lib/md";
 
-const WS_KEY = "parley:ws";
+const WS_KEY = "beyond:ws";
 export const currentWs = () => (typeof localStorage === "undefined" ? "" : localStorage.getItem(WS_KEY) || "");
 export const setWs = (id: string | null) => (id ? localStorage.setItem(WS_KEY, id) : localStorage.removeItem(WS_KEY));
 
 function headers(json: boolean) {
-  const h: Record<string, string> = { "x-requested-with": "parley" };
+  const h: Record<string, string> = { "x-requested-with": "beyond" };
   const ws = currentWs();
   if (ws) h["x-workspace-id"] = ws;
   if (json) h["content-type"] = "application/json";
@@ -36,7 +36,7 @@ export async function stream(url: string, body: unknown, onEvent: (event: string
 }
 
 // ---------- live events ----------
-export type LiveEvent = "message" | "conversation" | "lead" | "job" | "note";
+export type LiveEvent = "message" | "conversation" | "lead" | "job" | "note" | "promise";
 type Listener = (ev: LiveEvent, data: any) => void;
 const listeners = new Set<Listener>();
 export const onLive = (fn: Listener) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
@@ -45,7 +45,7 @@ export function connectLive() {
   es?.close();
   // EventSource can't send headers; the workspace comes from the cookie session + query.
   es = new EventSource(`/api/events?ws=${encodeURIComponent(currentWs())}`);
-  for (const ev of ["message", "conversation", "lead", "job", "note"] as LiveEvent[]) {
+  for (const ev of ["message", "conversation", "lead", "job", "note", "promise"] as LiveEvent[]) {
     es.addEventListener(ev, (e) => { const d = JSON.parse((e as MessageEvent).data); listeners.forEach((fn) => fn(ev, d)); });
   }
   return () => { es?.close(); es = null; };

@@ -11,8 +11,8 @@ export async function SitePageView({ page }: { page: SitePage }) {
   const [state, base] = await Promise.all([siteState(), siteBase()]);
   const act = primaryAction(state);
   if (page.preloadImage) preload(page.preloadImage.href, { as: "image", imageSrcSet: page.preloadImage.imageSrcSet, imageSizes: page.preloadImage.imageSizes, fetchPriority: "high" });
-  const org = { "@context": "https://schema.org", "@type": "Organization", "@id": `${base}/#org`, name: "Parley", url: `${base}/`, logo: `${base}/favicon.svg` };
-  const site = { "@context": "https://schema.org", "@type": "WebSite", "@id": `${base}/#site`, name: "Parley", url: `${base}/`, publisher: { "@id": `${base}/#org` } };
+  const org = { "@context": "https://schema.org", "@type": "Organization", "@id": `${base}/#org`, name: "Beyond", url: `${base}/`, logo: `${base}/favicon.svg` };
+  const site = { "@context": "https://schema.org", "@type": "WebSite", "@id": `${base}/#site`, name: "Beyond", url: `${base}/`, publisher: { "@id": `${base}/#org` } };
   const crumbs = page.crumbs && {
     "@context": "https://schema.org", "@type": "BreadcrumbList",
     itemListElement: [["/", "Home"], ...page.crumbs, [page.path, page.title]].map(([h, l], i) => ({ "@type": "ListItem", position: i + 1, name: l, item: base + h })),
@@ -39,11 +39,11 @@ export async function pageMetadata(page: SitePage) {
   const url = base + (page.path === "/" ? "/" : page.path);
   return {
     metadataBase: new URL(base),
-    title: page.path === "/" ? page.title : `${page.title} | Parley`,
+    title: page.path === "/" ? page.title : `${page.title} | Beyond`,
     description: page.description,
     robots: page.noindex ? { index: false, follow: true } : undefined,
     alternates: { canonical: url, types: { "text/plain": [{ url: "/llms.txt", title: "LLM summary" }] } },
-    openGraph: { type: "website" as const, siteName: "Parley", title: page.ogTitle || page.title, description: page.description, url, images: [{ url: `${base}/site/og.png`, width: 1200, height: 630 }] },
+    openGraph: { type: "website" as const, siteName: "Beyond", title: page.ogTitle || page.title, description: page.description, url, images: [{ url: `${base}/site/og.png`, width: 1200, height: 630 }] },
     twitter: { card: "summary_large_image" as const },
   };
 }

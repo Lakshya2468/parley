@@ -25,12 +25,12 @@ export function Leads() {
     <>
       <header className="top">
         <div className="top-row">
-          <h1 className="serif">Leads</h1><span className="pill">{list.length}</span><span className="spacer" />
+          <h1 className="display">Leads</h1><span className="pill">{list.length}</span><span className="spacer" />
           <select className="select sm max-w-55" id="lAgent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
             <option value="">All agents</option>
             {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
-          <a className="btn sm" href={csvUrl} id="csv" onClick={(e) => { e.preventDefault(); download(csvUrl, "parley-leads.csv").catch(fail); }}>Export CSV</a>
+          <a className="btn sm" href={csvUrl} id="csv" onClick={(e) => { e.preventDefault(); download(csvUrl, "beyond-leads.csv").catch(fail); }}>Export CSV</a>
         </div>
       </header>
       <section className="page">

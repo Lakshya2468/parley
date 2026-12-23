@@ -19,7 +19,7 @@ export const siteState = cache(async (): Promise<SiteState> => {
     return { user: null, needsSetup: (await countUsers()) === 0 };
   } catch (e) {
     unstable_rethrow(e); // Next's own control-flow errors must pass through.
-    console.error("[parley] site state unavailable:", (e as Error).message);
+    console.error("[beyond] site state unavailable:", (e as Error).message);
     return { user: null, needsSetup: false };
   }
 });

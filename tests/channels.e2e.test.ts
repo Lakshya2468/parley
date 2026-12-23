@@ -22,7 +22,7 @@ describe("Slack", () => {
     expect(await r.text()).toBe("abc123");
     r = await fetch(`${B}/channels/slack/${AG}/events`, { method: "POST", headers: sign(body, "wrong"), body });
     expect(r.status).toBe(401);
-    body = JSON.stringify({ type: "event_callback", event_id: "Ev" + RUN, event: { type: "message", channel_type: "im", channel: "D123", user: "U1", text: "How much does Parley cost?", ts: "1700000000.0001" } });
+    body = JSON.stringify({ type: "event_callback", event_id: "Ev" + RUN, event: { type: "message", channel_type: "im", channel: "D123", user: "U1", text: "How much does Beyond cost?", ts: "1700000000.0001" } });
     r = await fetch(`${B}/channels/slack/${AG}/events`, { method: "POST", headers: sign(body), body });
     expect(r.status).toBe(200);
     expect(await waitFor(() => /POST \/slack\/chat\.postMessage .*"channel":"D123","thread_ts":"1700000000.0001"/.test(mockLog()))).toBe(true);
@@ -55,7 +55,7 @@ describe("WhatsApp and Messenger", () => {
 describe("Telegram", () => {
   it("connects, checks the secret header and replies", async () => {
     const tg = await api("PUT", `/api/agents/${AG}/channels/telegram`, { enabled: true, botToken: "123:ABC" });
-    expect(tg.data?.username).toBe("parley_test_bot");
+    expect(tg.data?.username).toBe("beyond_test_bot");
     expect(mockLog()).toMatch(/setWebhook/);
     // The webhook secret is only ever sent to Telegram, so read it from the mock's log.
     const secret = mockLog().match(/setWebhook .*"secret_token":"([^"]+)"/)![1];

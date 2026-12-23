@@ -1,10 +1,10 @@
-// Generated from the original server-rendered page; edit freely.
+import { Shot } from "../shot";
 import type { PageProps } from "../types";
 
 export default function AnalyticsPage({ act }: PageProps) {
   return (
     <>
-      <section className="opener">
+      <section className="opener opener--split">
         <div className="container opener-grid">
           <div className="opener-text">
             <nav className="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/product">Product</a></li><li><a href="/product/analytics" aria-current="page">Analytics</a></li></ol></nav>
@@ -12,6 +12,7 @@ export default function AnalyticsPage({ act }: PageProps) {
             <p className="lead">Volume, resolution rate, handoffs and CSAT, plus the questions your knowledge could not answer.</p>
             <div className="actions"><a className="btn btn--ink" href={act.href}>{act.label}</a></div>
           </div>
+          <div className="opener-visual"><Shot name="analytics" eager alt="Analytics: conversations per day, resolution rate, ratings, topics and channels" /></div>
         </div>
       </section><section className="row">
         <div className="container row-grid">

@@ -14,16 +14,17 @@ export const MENU: MenuItem[] = [
       ] },
       { title: "Run", links: [
         { href: "/product/helpdesk", label: "Helpdesk", note: "Inbox, live takeover, routing, CSAT" },
+        { href: "/product/promises", label: "Promises", note: "What you told customers, tracked until done" },
         { href: "/product/testing", label: "Testing", note: "Test questions and simulated customers" },
         { href: "/product/analytics", label: "Analytics", note: "Resolution rate, topics, knowledge gaps" },
       ] },
       { title: "Deploy", links: [
         { href: "/channels", label: "Channels", note: "Website, WhatsApp, Slack, email, phone" },
-        { href: "/integrations", label: "Integrations", note: "Shopify, Stripe, HubSpot, helpdesks" },
+        { href: "/integrations", label: "Integrations", note: "Google Calendar, Shopify, Stripe, helpdesks" },
         { href: "/security", label: "Security", note: "Roles, SSO, audit log, PII redaction" },
       ] },
     ],
-    feature: { href: "/product", label: "How Parley works", note: "The whole product on one page, from first upload to first handoff." },
+    feature: { href: "/product", label: "How Beyond works", note: "The whole product on one page, from first upload to first handoff." },
   },
   {
     id: "solutions", label: "Solutions",
@@ -39,7 +40,7 @@ export const MENU: MenuItem[] = [
   {
     id: "developers", label: "Developers",
     groups: [
-      { title: "Build on Parley", links: [
+      { title: "Build on Beyond", links: [
         { href: "/developers#api", label: "REST API", note: "Chat, conversations, leads, analytics" },
         { href: "/developers#mcp", label: "MCP server", note: "Run your agents from Claude or ChatGPT" },
         { href: "/developers#webhooks", label: "Webhooks", note: "Signed events for every conversation" },
@@ -56,12 +57,12 @@ export const MENU: MenuItem[] = [
     id: "resources", label: "Resources",
     groups: [
       { title: "Help", links: [
-        { href: "/faq", label: "Questions and answers", note: "Plain answers about Parley" },
+        { href: "/faq", label: "Questions and answers", note: "Plain answers about Beyond" },
         { href: "/docs", label: "Docs", note: "Set up, train, deploy" },
         { href: "/contact", label: "Contact", note: "Talk to the team" },
       ] },
       { title: "Company", links: [
-        { href: "/about", label: "About", note: "Why Parley exists" },
+        { href: "/about", label: "About", note: "Why Beyond exists" },
         { href: "/changelog", label: "Changelog", note: "Release notes" },
       ] },
     ],
@@ -69,7 +70,7 @@ export const MENU: MenuItem[] = [
 ];
 
 export const FOOTER: { title: string; links: [string, string][] }[] = [
-  { title: "Product", links: [["/product", "Overview"], ["/product/knowledge", "Knowledge"], ["/product/actions", "Procedures and actions"], ["/product/helpdesk", "Helpdesk"], ["/product/testing", "Testing"], ["/product/analytics", "Analytics"]] },
+  { title: "Product", links: [["/product", "Overview"], ["/product/knowledge", "Knowledge"], ["/product/actions", "Procedures and actions"], ["/product/helpdesk", "Helpdesk"], ["/product/promises", "Promises"], ["/product/testing", "Testing"], ["/product/analytics", "Analytics"]] },
   { title: "Deploy", links: [["/channels", "Channels"], ["/integrations", "Integrations"], ["/security", "Security"], ["/pricing", "Pricing"]] },
   { title: "Solutions", links: [["/solutions/ecommerce", "Online shops"], ["/solutions/saas", "Software companies"], ["/solutions/agencies", "Agencies"]] },
   { title: "Developers", links: [["/developers", "API and MCP"], ["/docs", "Getting started"], ["/changelog", "Changelog"]] },

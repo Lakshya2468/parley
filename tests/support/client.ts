@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { inject } from "vitest";
 
 export const B = inject("baseUrl");
-export const H = { cookie: inject("cookie"), "content-type": "application/json", "x-requested-with": "parley" };
+export const H = { cookie: inject("cookie"), "content-type": "application/json", "x-requested-with": "beyond" };
 
 export async function api(method: string, path: string, body?: unknown) {
   const r = await fetch(B + path, { method, headers: H, body: body === undefined ? undefined : JSON.stringify(body) });

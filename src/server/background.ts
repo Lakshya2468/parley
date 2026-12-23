@@ -3,7 +3,7 @@
 import { after } from "next/server";
 
 export function background(task: Promise<unknown> | (() => Promise<unknown>), label = "background task") {
-  const run = () => (typeof task === "function" ? task() : task).catch((e) => console.warn(`[parley] ${label} failed:`, e?.message || e));
+  const run = () => (typeof task === "function" ? task() : task).catch((e) => console.warn(`[beyond] ${label} failed:`, e?.message || e));
   try { after(run); }
   catch { void run(); }
 }

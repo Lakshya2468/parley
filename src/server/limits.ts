@@ -16,7 +16,7 @@ export async function rateLimit(key: string, limit: number, windowMs = 60_000) {
       }).returning({ count: T.rateLimits.count });
     return r.count <= limit;
   } catch (e) {
-    console.warn("[parley] rate limiter unavailable:", (e as Error).message);
+    console.warn("[beyond] rate limiter unavailable:", (e as Error).message);
     return true;
   }
 }
@@ -30,6 +30,11 @@ export async function releaseLimit(key: string) {
 export async function firstTime(key: string) {
   const r = await db().insert(T.dedupe).values({ key }).onConflictDoNothing().returning({ key: T.dedupe.key });
   return r.length > 0;
+}
+
+/** Undo firstTime, so a retry of something that failed isn't mistaken for a duplicate. */
+export async function forget(key: string) {
+  await db().delete(T.dedupe).where(sql`${T.dedupe.key} = ${key}`).catch(() => {});
 }
 
 export async function pruneLimits() {

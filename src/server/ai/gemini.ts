@@ -48,7 +48,7 @@ export async function geminiRun({ system, messages, tools = [], effort = "low", 
       lastErr = err;
       if (started || !transient(err)) throw err;
       cooldown.set(m, Date.now() + COOLDOWN_MS);
-      console.warn(`[parley] ${m} unavailable (${err.status || "timeout"}): ${err.message}. Trying next model.`);
+      console.warn(`[beyond] ${m} unavailable (${err.status || "timeout"}): ${err.message}. Trying next model.`);
     }
   }
   if (!chosen || !first) throw lastErr;

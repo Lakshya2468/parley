@@ -1,6 +1,6 @@
 // Knowledge importers: text, files (txt/md/csv/json/html/pdf/docx), web pages, website crawl, Notion.
 import { db, T, bumpKnowledge, type Agent, type SourceRow } from "./repo";
-import { safeFetch } from "./platform";
+import { safeFetch, readText } from "./platform";
 import { newId, now } from "./util";
 import type { CrawlPage } from "./types";
 
@@ -44,7 +44,12 @@ export async function extractFile(name: string, data: Buffer) {
 export const clean = (t: string) => String(t || "").replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_CHARS);
 
 // ---------- web ----------
-const decodeEntities = (s: string) => s.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…", bull: "•", middot: "·", copy: "©", reg: "®", trade: "™", euro: "€", pound: "£", yen: "¥", cent: "¢", times: "×", deg: "°", eacute: "é", egrave: "è", agrave: "à", ccedil: "ç", ouml: "ö", uuml: "ü", auml: "ä", ntilde: "ñ" };
+const decodeEntities = (s: string) => s.replace(/&(#x[\da-f]{1,6}|#\d{1,7}|\w{2,8});/gi, (all, e: string) => {
+  if (e[0] !== "#") return NAMED[e.toLowerCase()] ?? all;
+  const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+});
 export function htmlToText(html: string, baseUrl?: string) {
   const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/\s+/g, " ").trim();
   const links: string[] = [];
@@ -54,23 +59,22 @@ export function htmlToText(html: string, baseUrl?: string) {
     }
   }
   const main = html.match(/<main[\s\S]*?<\/main>/i)?.[0] || html.match(/<article[\s\S]*?<\/article>/i)?.[0] || html;
-  const text = main
+  const text = decodeEntities(main
     .replace(/<(script|style|noscript|svg|template|iframe|form)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<(nav|footer|header|aside)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<\/(p|div|li|h[1-6]|section|article|tr|br|dt|dd)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'")
+    .replace(/<[^>]+>/g, " "))
     .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n\n").trim();
   return { title: decodeEntities(title), text: text.slice(0, MAX_CHARS), links: [...new Set(links)] };
 }
 
 export async function fetchPage(url: string) {
-  const r = await safeFetch(url, { headers: { "user-agent": "ParleyBot/1.0 (+knowledge import)", accept: "text/html,text/plain,application/xml" } });
+  const r = await safeFetch(url, { headers: { "user-agent": "BeyondBot/1.0 (+knowledge import)", accept: "text/html,text/plain,application/xml" } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const type = r.headers.get("content-type") || "";
-  const raw = (await r.text()).slice(0, 3_000_000);
+  const raw = await readText(r);
   if (!type.includes("html")) return { title: url, text: clean(raw), links: [] as string[] };
   const page = htmlToText(raw, url);
   return { ...page, title: page.title || new URL(url).pathname };
@@ -87,7 +91,7 @@ async function sitemapUrls(root: string) {
     try {
       const r = await safeFetch(queue[i]);
       if (!r.ok) continue;
-      const xml = await r.text();
+      const xml = await readText(r, 10_000_000);
       for (const m of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) {
         if (/\.xml(\?|$)/.test(m[1])) queue.push(m[1]); else urls.add(m[1]);
       }
@@ -119,15 +123,19 @@ export async function crawl(startUrl: string, { maxPages = 30, include = "", exc
   const seen = new Set<string>(), pages: CrawlPage[] = [];
   let lastReport = 0;
   while (queue.length && pages.length < maxPages) {
-    const url = queue.shift()!.replace(/\/$/, "") || start.toString();
-    if (seen.has(url)) continue;
-    seen.add(url);
-    try {
-      const p = await fetchPage(url);
-      if (p.text.length > 80) pages.push({ url, title: p.title, text: p.text });
-      if (!fromSitemap) for (const l of p.links) if (allowed(l) && !seen.has(l.replace(/\/$/, ""))) queue.push(l);
-    } catch {}
-    if (Date.now() - lastReport > 800) { lastReport = Date.now(); await onProgress({ done: pages.length, total: Math.min(maxPages, pages.length + queue.length), url }); }
+    // A few pages at a time: quick without hammering the site.
+    const batch: string[] = [];
+    while (queue.length && batch.length < Math.min(4, maxPages - pages.length)) {
+      const url = queue.shift()!.replace(/\/$/, "") || start.toString();
+      if (!seen.has(url)) { seen.add(url); batch.push(url); }
+    }
+    const got = await Promise.all(batch.map((url) => fetchPage(url).then((p) => ({ url, p })).catch(() => null)));
+    for (const g of got) {
+      if (!g) continue;
+      if (g.p.text.length > 80) pages.push({ url: g.url, title: g.p.title, text: g.p.text });
+      if (!fromSitemap) for (const l of g.p.links) if (allowed(l) && !seen.has(l.replace(/\/$/, ""))) queue.push(l);
+    }
+    if (Date.now() - lastReport > 800) { lastReport = Date.now(); await onProgress({ done: pages.length, total: Math.min(maxPages, pages.length + queue.length), url: batch[0] || "" }); }
   }
   return pages;
 }
@@ -184,9 +192,12 @@ export async function refreshSource(agent: Agent, s: SourceRow) {
   const patch: Partial<SourceRow> = {};
   if (s.type === "url" && s.url) {
     const p = await fetchPage(s.url);
+    // Keep what the agent already knows when the site is down or returns an empty shell.
+    if (p.text.length < 40) throw new Error("The page came back almost empty, so the previous version was kept.");
     patch.content = p.text; patch.chars = p.text.length;
   } else if (s.type === "crawl" && s.url) {
     const pages = await crawl(s.url, { maxPages: s.maxPages || 30, include: s.include, exclude: s.exclude });
+    if (!pages.length) throw new Error("No pages could be read, so the previous version was kept.");
     patch.pages = pages;
     patch.chars = pages.reduce((n, p) => n + p.text.length, 0);
   }

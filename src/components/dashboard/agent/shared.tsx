@@ -20,7 +20,7 @@ export function useAgent() {
 
 /** The live widget preview shown beside Playground and Appearance. */
 export function PreviewFrame({ agentId, frameRef, onLoad }: { agentId: string; frameRef: React.RefObject<HTMLIFrameElement | null>; onLoad?: () => void }) {
-  const reset = () => frameRef.current?.contentWindow?.postMessage({ type: "parley:reset" }, location.origin);
+  const reset = () => frameRef.current?.contentWindow?.postMessage({ type: "beyond:reset" }, location.origin);
   return (
     <div className="preview">
       <div className="preview-cap"><span>Live preview</span><button className="btn ghost sm" id="pv-reset" onClick={reset}>Reset chat</button></div>

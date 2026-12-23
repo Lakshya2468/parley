@@ -25,7 +25,7 @@ type Ctx = {
   agents: AgentSummary[];
   catalog: Record<string, any>;
   members: Member[];
-  badges: { inbox: number; suggestions: number };
+  badges: { inbox: number; suggestions: number; promises: number };
   can: (p: string) => boolean;
   memberName: (id: string | null | undefined) => string;
   refreshAgents: () => Promise<void>;
@@ -54,7 +54,7 @@ export function DashboardProvider({ children, fallback }: { children: ReactNode;
   const [me, setMe] = useState<Me | null>(null);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
-  const [badges, setBadges] = useState({ inbox: 0, suggestions: 0 });
+  const [badges, setBadges] = useState({ inbox: 0, suggestions: 0, promises: 0 });
 
   const loadMe = useCallback(async () => {
     const m = await api<Me>("GET", "/api/me");
@@ -73,11 +73,12 @@ export function DashboardProvider({ children, fallback }: { children: ReactNode;
 
   const refreshBadges = useCallback(async () => {
     try {
-      const [active, sugg] = await Promise.all([
+      const [active, sugg, prom] = await Promise.all([
         currentPermissions.includes("inbox.view") ? api<any[]>("GET", "/api/conversations?status=active") : Promise.resolve([]),
-        api<any[]>("GET", "/api/suggestions?status=pending"),
+        currentPermissions.includes("analytics.view") ? api<any[]>("GET", "/api/suggestions?status=pending").catch(() => []) : Promise.resolve([]),
+        currentPermissions.includes("inbox.view") ? api("GET", "/api/promises?status=broken").catch(() => null) : Promise.resolve(null),
       ]);
-      setBadges({ inbox: active.length, suggestions: sugg.length });
+      setBadges({ inbox: active.length, suggestions: sugg.length, promises: prom?.stats.overdue || 0 });
     } catch { /* badges are best effort */ }
   }, []);
 
@@ -95,7 +96,7 @@ export function DashboardProvider({ children, fallback }: { children: ReactNode;
         refreshAgents(),
       ]);
       stopLive = connectLive();
-      off = onLive((ev) => { if (ev === "conversation" || ev === "message") { clearTimeout(timer); timer = setTimeout(refreshBadges, 600); } });
+      off = onLive((ev) => { if (ev === "conversation" || ev === "message" || ev === "promise") { clearTimeout(timer); timer = setTimeout(refreshBadges, 600); } });
       setBoot({ state: "ready", me: m, catalog });
       refreshBadges();
     })().catch((e) => setBoot({ state: "error", message: (e as Error).message }));
@@ -138,7 +139,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], { keep = false
 }
 
 export function PageError({ message }: { message: string }) {
-  return <div className="hello"><h1 className="serif">Couldn&apos;t load this page</h1><p>{message}</p></div>;
+  return <div className="hello"><h1 className="display">Couldn&apos;t load this page</h1><p>{message}</p></div>;
 }
 export function PageLoading() {
   return <div className="hello"><span className="spin" /></div>;

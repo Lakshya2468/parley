@@ -1,5 +1,6 @@
 // Database client. Uses Postgres (Supabase) when DATABASE_URL is set, otherwise an
 // embedded PGlite database under ./data for local development, so `npm run dev` needs no setup.
+import { env } from "../env";
 import "server-only";
 import path from "node:path";
 import fs from "node:fs";
@@ -9,11 +10,11 @@ import * as schema from "./schema";
 export type DB = PostgresJsDatabase<typeof schema>;
 
 type Holder = { db?: DB; ready?: Promise<void>; kind?: "postgres" | "pglite"; close?: () => Promise<void> };
-const g = globalThis as unknown as { __parleyDb?: Holder };
-const holder: Holder = (g.__parleyDb ||= {});
+const g = globalThis as unknown as { __beyondDb?: Holder };
+const holder: Holder = (g.__beyondDb ||= {});
 
 const MIGRATIONS = path.join(process.cwd(), "drizzle");
-export const dataDir = () => process.env.PARLEY_DATA_DIR || path.join(process.cwd(), "data");
+export const dataDir = () => env("DATA_DIR") || path.join(process.cwd(), "data");
 
 async function connect(): Promise<void> {
   const url = process.env.DATABASE_URL;
@@ -26,7 +27,7 @@ async function connect(): Promise<void> {
     holder.kind = "postgres";
     holder.close = () => client.end();
     // Production runs migrations at build time (npm run db:migrate). Opt in to doing it at boot.
-    if (process.env.NODE_ENV !== "production" || process.env.PARLEY_AUTO_MIGRATE === "1") {
+    if (process.env.NODE_ENV !== "production" || env("AUTO_MIGRATE") === "1") {
       const { migrate } = await import("drizzle-orm/postgres-js/migrator");
       await migrate(holder.db, { migrationsFolder: MIGRATIONS });
     }

@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useDash } from "../context";
-import { Field, ICON, fail } from "../ui";
+import { BrandIcon } from "@/components/brand-icons";
+import { api } from "../core";
+import { useDash, useLoad } from "../context";
+import { startConnect, useConnectResult } from "../integrations";
+import { Field, ICON, fail, modal } from "../ui";
 import { patchAt, useAgent } from "./shared";
 
 const ACTION_FIELDS: Record<string, [string, string, string | null]> = {
@@ -19,6 +22,67 @@ const ACTION_FIELDS: Record<string, [string, string, string | null]> = {
   allowCancel: ["Allow cancelling subscriptions (always asks the customer to confirm)", "bool", null],
 };
 
+type SetCfg = (k: string, v: unknown) => void;
+
+/** Google Calendar settings: which account and calendar, and what may be booked. */
+function CalendarConfig({ c, set, agentId, onAccounts }: { c: Record<string, any>; set: SetCfg; agentId: string; onAccounts: any }) {
+  const { can } = useDash();
+  const accounts = (onAccounts?.connections || []).filter((x: any) => x.provider === "google");
+  const { data: calendars, error } = useLoad(() => (c.connectionId ? api<any[]>("GET", `/api/connections/${c.connectionId}/calendars`) : Promise.resolve([])), [c.connectionId]);
+  // With one account there's nothing to choose.
+  const only = !c.connectionId && accounts.length === 1 ? accounts[0].id : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (only) set("connectionId", only); }, [only]);
+  const connect = () => startConnect("google", `/app/agents/${agentId}/actions`).catch(fail);
+  if (!onAccounts) return null;
+  if (!accounts.length) return (
+    <div className="connected"><BrandIcon name="google_calendar" /><div className="flex-1"><b>Connect a Google account</b><div className="hint m-0">{onAccounts.providers.google ? "Beyond asks only for free/busy times and the events it creates." : "Google sign-in isn't set up on this server yet. See Integrations → One-click setup."}</div></div>
+      {can("settings.manage") && onAccounts.providers.google ? <button className="btn primary sm" onClick={connect}>Connect Google</button> : null}</div>
+  );
+  const number = (k: string, label: string, dflt: number, hint?: string) => <Field label={label} hint={hint}><input className="input" type="number" min={0} value={c[k] ?? dflt} onChange={(e) => set(k, e.target.value === "" ? "" : Number(e.target.value))} /></Field>;
+  return (
+    <>
+      <div className="grid-2 even">
+        <Field label="Google account"><select className="select" value={c.connectionId || ""} onChange={(e) => (e.target.value === "+" ? connect() : set("connectionId", e.target.value))}><option value="">Choose…</option>{accounts.map((a: any) => <option key={a.id} value={a.id}>{a.account}</option>)}{can("settings.manage") ? <option value="+">Connect another account…</option> : null}</select></Field>
+        <Field label="Calendar" hint={error || undefined}><select className="select" value={c.calendarId || "primary"} onChange={(e) => set("calendarId", e.target.value)}><option value="primary">Main calendar</option>{(calendars || []).filter((x) => !x.primary).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+        <Field label="Meeting name"><input className="input" value={c.title ?? ""} placeholder="Product demo" onChange={(e) => set("title", e.target.value)} /></Field>
+        <Field label="When to offer a meeting"><input className="input" value={c.when ?? ""} placeholder="The visitor asks for a demo or a call" onChange={(e) => set("when", e.target.value)} /></Field>
+        {number("durationMinutes", "Length (minutes)", 30)}
+        {number("bufferMinutes", "Gap around meetings (minutes)", 0)}
+        {number("minNoticeHours", "Earliest booking (hours from now)", 2)}
+        {number("windowDays", "How far ahead (days)", 14)}
+      </div>
+      <label className="switch"><input type="checkbox" checked={c.meet !== false} onChange={(e) => set("meet", e.target.checked)} /><div><b>Add a Google Meet link</b><span>Google emails the invitation to the customer.</span></div></label>
+      <p className="hint">Times follow your business hours in Settings → Helpdesk, or weekdays 9 to 5 if you haven&apos;t set any.</p>
+    </>
+  );
+}
+
+/** Calls the action for real with sample values, before anyone relies on it. */
+function tryAction(agentId: string, a: Action) {
+  const params: any[] = (a.config.parameters || []).filter((p: any) => p.name);
+  const { _headers, _fields, ...c } = a.config;
+  function Body() {
+    const [out, setOut] = useState<any>(null);
+    const [busy, setBusy] = useState(false);
+    return (
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true);
+        const args = Object.fromEntries(new FormData(e.currentTarget));
+        for (const p of params) if (p.type === "number") (args as any)[p.name] = Number(args[p.name]); else if (p.type === "boolean") (args as any)[p.name] = args[p.name] === "true";
+        try { setOut(await api("POST", `/api/agents/${agentId}/actions/test`, { type: a.type, id: a.id, config: { ...c, headers: textToHeaders(_headers || "") }, args })); } catch (err) { fail(err); }
+        setBusy(false);
+      }}>
+        {c.method && c.method !== "GET" ? <p className="m-0">This sends a real <b>{c.method}</b> request to your API.</p> : null}
+        {params.map((p) => <Field key={p.name} label={p.name} hint={p.description}><input className="input" name={p.name} required={!!p.required} /></Field>)}
+        <div><button className="btn primary" disabled={busy}>{busy ? <span className="spin" /> : "Send request"}</button></div>
+        {out ? <div className={`result-box ${out.ok && out.result.ok ? "" : "bad"}`}><b>{out.ok ? `HTTP ${out.result.status}` : "Couldn't call it"}</b> in {out.ms} ms<pre>{out.ok ? JSON.stringify(out.result.data, null, 2) : out.error}</pre></div> : null}
+      </form>
+    );
+  }
+  modal({ title: `Try ${a.config.name || "this action"}`, wide: true, body: <Body /> });
+}
+
 type Action = { id?: string; type: string; enabled: boolean; config: Record<string, any> };
 const headersToText = (h: Record<string, string> = {}) => Object.entries(h).map(([k, v]) => `${k}: ${v}`).join("\n");
 const textToHeaders = (t: string) => Object.fromEntries(t.split("\n").map((l) => l.split(/:(.*)/s).map((s) => s?.trim())).filter(([k, v]) => k && v));
@@ -32,6 +96,8 @@ export function Actions() {
   const toLocal = (list: Action[]) => list.map((a) => ({ ...a, config: { ...a.config, _headers: headersToText(a.config?.headers), _fields: (a.config?.fields || []).join(", ") } }));
   const [list, setList] = useState<Action[]>(() => toLocal(structuredClone(agent.actions)));
   const [menu, setMenu] = useState(false);
+  const hub = useLoad(() => api("GET", "/api/integrations"), []);
+  useConnectResult(() => { hub.reload(); setList((l) => (l.some((a) => a.type === "google_calendar") ? l : [...l, { type: "google_calendar", enabled: true, config: { meet: true, durationMinutes: 30 } }])); });
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -56,7 +122,7 @@ export function Actions() {
   const field = (i: number, k: string, c: Record<string, any>) => {
     const [label, kind, ph] = ACTION_FIELDS[k] || [k, "text", ""];
     if (kind === "select") {
-      const opts: [string, string][] = [["inbox", "Parley inbox only"], ...Object.entries(targets).map(([t, d]) => [t, `${d.label} (+ Parley inbox)`] as [string, string])];
+      const opts: [string, string][] = [["inbox", "Beyond inbox only"], ...Object.entries(targets).map(([t, d]) => [t, `${d.label} (+ Beyond inbox)`] as [string, string])];
       return <Field key={k} label={label}><select className="select" value={c[k] || "inbox"} onChange={(e) => cfg(i, k, e.target.value)}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>;
     }
     if (kind === "bool") return <label key={k} className="switch"><input type="checkbox" checked={!!c[k]} onChange={(e) => cfg(i, k, e.target.checked)} /><div><b>{label}</b></div></label>;
@@ -130,12 +196,12 @@ export function Actions() {
           return (
             <div key={a.id || `n${i}`} className={`card card-pad act ${a.enabled ? "" : "off"}`}>
               <div className="row">
-                <div className="flex-1"><b>{a.type === "custom_http" ? c.name || "Custom API action" : t.label}</b><div className="hint mt-0.5 mb-0">{t.description}</div></div>
+                <div className="flex-1" id={a.type}><b>{a.type === "custom_http" ? c.name || "Custom API action" : t.label}</b><div className="hint mt-0.5 mb-0">{t.description}</div></div>
                 <label className="switch"><input type="checkbox" checked={a.enabled} onChange={(e) => set(i, { enabled: e.target.checked })} /><div><b>{a.enabled ? "On" : "Off"}</b></div></label>
                 <button className="btn ghost sm danger" aria-label="Remove action" onClick={() => setList((l) => l.filter((_, j) => j !== i))}>{ICON.trash}</button>
               </div>
               <div className="act-body mt-3.5">
-                {a.type === "custom_http" ? customHttp(i, c) : (
+                {a.type === "custom_http" ? <>{customHttp(i, c)}<button className="btn sm" type="button" disabled={!c.url} onClick={() => tryAction(agent.id, a)}>Try it</button></> : a.type === "google_calendar" ? <CalendarConfig c={c} set={(k, v) => cfg(i, k, v)} agentId={agent.id} onAccounts={hub.data} /> : (
                   <>
                     <div className="grid-2 even">
                       {t.fields.map((k: string) => field(i, k, c))}

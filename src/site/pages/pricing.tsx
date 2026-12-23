@@ -1,4 +1,3 @@
-// Generated from the original server-rendered page; edit freely.
 import type { PageProps } from "../types";
 
 export default function PricingPage({ act, user, needsSetup }: PageProps) {
@@ -44,7 +43,7 @@ export default function PricingPage({ act, user, needsSetup }: PageProps) {
         </div></section>
       <section className="compare"><div className="container"><h2>Every plan, side by side</h2><div className="table-wrap"><table><thead><tr><th scope="col">Plan</th><th scope="col">Free</th><th scope="col">Hobby</th><th scope="col">Standard</th><th scope="col">Pro</th><th scope="col">Enterprise</th></tr></thead><tbody><tr><th scope="row">Price a month</th><td>$0</td><td>$40</td><td>$150</td><td>$500</td><td>Custom</td></tr><tr><th scope="row">Message credits a month</th><td>100</td><td>2,000</td><td>12,000</td><td>40,000</td><td>1,000,000</td></tr><tr><th scope="row">Agents</th><td>1</td><td>2</td><td>5</td><td>20</td><td>1,000</td></tr><tr><th scope="row">Team seats</th><td>1</td><td>1</td><td>3</td><td>10</td><td>1,000</td></tr><tr><th scope="row">White label</th><td>No</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr></tbody></table></div></div></section><section className="qa" id="questions">
         <div className="container qa-grid">
-          <h2>Before you spend a credit</h2>
+          <h2>Good questions</h2>
           <div className="qa-list"><details className="qa-item"><summary><h3>What is a message credit?</h3></summary><div className="qa-answer"><p>One reply written by the agent uses one credit. Replies your team writes, and test runs in the dashboard, use none.</p></div></details><details className="qa-item"><summary><h3>What happens when credits run out?</h3></summary><div className="qa-answer"><p>The agent tells visitors it has reached its limit until the next monthly period, unless you top up or turn on auto-recharge, which buys more credits when you fall below a threshold you set.</p></div></details><details className="qa-item"><summary><h3>Can I change plans later?</h3></summary><div className="qa-answer"><p>Yes. Move up or down from Settings, then Plan and usage, at any time.</p></div></details><details className="qa-item"><summary><h3>Do I need a card for the free plan?</h3></summary><div className="qa-answer"><p>No card details are asked for when you create a free workspace.</p></div></details></div>
         </div>
       </section><section className="close board">

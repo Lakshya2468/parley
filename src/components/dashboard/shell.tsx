@@ -7,11 +7,14 @@ import { api, readForm, setWs } from "./core";
 import { DashboardProvider, useDash } from "./context";
 import { Input, ModalHost, ToastHost, modal, toast } from "./ui";
 
-const NAV: { key: string; href: string; label: string; perm?: string; icon: ReactNode; badge?: "inbox" | "suggestions" }[] = [
+const NAV: { key: string; href: string; label: string; perm?: string; icon: ReactNode; badge?: "inbox" | "suggestions" | "promises" }[] = [
+  { key: "home", href: "/app", label: "Home", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11l8-7 8 7v8a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19z" /><path d="M9.500 20.500V14h5v6.500" /></svg> },
   { key: "inbox", href: "/app/inbox", label: "Inbox", perm: "inbox.view", badge: "inbox", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z" /></svg> },
+  { key: "promises", href: "/app/promises", label: "Promises", perm: "inbox.view", badge: "promises", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.500 11.500a8.500 8.500 0 1 1-4.600-7" /><path d="M8.500 11.500l3 3L21 5" /></svg> },
   { key: "leads", href: "/app/leads", label: "Leads", perm: "leads.view", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0M17 11h6M20 8v6" /></svg> },
   { key: "analytics", href: "/app/analytics", label: "Analytics", perm: "analytics.view", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 6-6" /></svg> },
   { key: "backstage", href: "/app/backstage", label: "Backstage", perm: "analytics.view", badge: "suggestions", icon: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" /></svg> },
+  { key: "integrations", href: "/app/integrations", label: "Integrations", perm: "agents.view", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3.500" y="3.500" width="7" height="7" rx="2" /><rect x="13.500" y="3.500" width="7" height="7" rx="2" /><rect x="3.500" y="13.500" width="7" height="7" rx="2" /><path d="M17 14v6M14 17h6" /></svg> },
   { key: "settings", href: "/app/settings/general", label: "Settings", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg> },
 ];
 
@@ -26,7 +29,7 @@ function TemplatePicker() {
   return (
     <div className="seg" id="tpl">
       <button type="button" className={v === "blank" ? "on" : ""} data-v="blank" onClick={() => setV("blank")}>Blank</button>
-      <button type="button" className={v === "guide" ? "on" : ""} data-v="guide" onClick={() => setV("guide")}>Parley demo</button>
+      <button type="button" className={v === "guide" ? "on" : ""} data-v="guide" onClick={() => setV("guide")}>Beyond demo</button>
     </div>
   );
 }
@@ -54,7 +57,7 @@ export function useNewAgent() {
   });
 }
 
-/** Light/dark switch. The choice is saved as parley:mode, the same key the marketing site uses. */
+/** Light/dark switch. The choice is saved as beyond:mode, the same key the marketing site uses. */
 function ThemeToggle() {
   const [dark, setDark] = useState<boolean | null>(null);
   useEffect(() => {
@@ -67,7 +70,7 @@ function ThemeToggle() {
   const flip = () => {
     const next = dark ? "light" : "dark";
     document.documentElement.dataset.mode = next;
-    try { localStorage.setItem("parley:mode", next); } catch { /* private mode */ }
+    try { localStorage.setItem("beyond:mode", next); } catch { /* private mode */ }
     setDark(!dark);
   };
   const label = dark ? "Switch to light theme" : "Switch to dark theme";
@@ -80,7 +83,7 @@ function ThemeToggle() {
   );
 }
 
-function Sidebar() {
+function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { me, agents, badges, can } = useDash();
   const route = useRoute();
   const newAgent = useNewAgent();
@@ -110,8 +113,8 @@ function Sidebar() {
   const ai = me.ai;
 
   return (
-    <aside className="side">
-      <Link className="logo" href="/app"><span className="mark" /><span className="serif">Parley</span></Link>
+    <aside className={`side ${open ? "open" : ""}`} aria-label="Main">
+      <div className="row"><Link className="logo" href="/app"><span className="mark" /><span className="display">Beyond</span></Link><button className="icon side-close" aria-label="Close menu" onClick={onClose}>✕</button></div>
       <div className="ws-switch">
         <select className="select" id="wsSelect" aria-label="Workspace" value={me.workspace.id} onChange={(e) => switchWs(e.target.value)}>
           {me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -120,9 +123,10 @@ function Sidebar() {
       </div>
       <nav className="nav" id="nav">
         {NAV.map((n) => (
-          <Link key={n.key} href={n.href} data-nav={n.key} className={route[0] === n.key ? "active" : undefined} hidden={n.perm ? !can(n.perm) : false}>
+          <Link key={n.key} href={n.href} data-nav={n.key} className={(route[0] || "home") === n.key ? "active" : undefined} hidden={n.perm ? !can(n.perm) : false}>
             {n.icon}{n.label}
             {n.badge === "inbox" ? <span className="badge" id="inboxBadge" hidden={!badges.inbox}>{badges.inbox}</span> : null}
+            {n.badge === "promises" ? <span className="badge" title="Overdue" hidden={!badges.promises}>{badges.promises}</span> : null}
             {n.badge === "suggestions" ? <span className="badge soft" id="sugBadge" hidden={!badges.suggestions}>{badges.suggestions}</span> : null}
           </Link>
         ))}
@@ -159,8 +163,8 @@ function Sidebar() {
 }
 
 function Fallback({ boot }: { boot: any }) {
-  if (boot.state === "no-workspace") return <div className="hello"><h1 className="serif">No workspace</h1><p>You&apos;re not a member of any workspace yet. Ask an admin for an invite.</p></div>;
-  if (boot.state === "error") return <div className="hello"><h1 className="serif">Couldn&apos;t load Parley</h1><p>{boot.message}</p><button className="btn" onClick={() => location.reload()}>Try again</button></div>;
+  if (boot.state === "no-workspace") return <div className="hello"><h1 className="display">No workspace</h1><p>You&apos;re not a member of any workspace yet. Ask an admin for an invite.</p></div>;
+  if (boot.state === "error") return <div className="hello"><h1 className="display">Couldn&apos;t load Beyond</h1><p>{boot.message}</p><button className="btn" onClick={() => location.reload()}>Try again</button></div>;
   return null;
 }
 
@@ -173,13 +177,36 @@ function LegacyHashRedirect() {
   return null;
 }
 
+/** The sidebar, plus the top bar that opens it as a drawer on phones. */
+function Navigation() {
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <>
+      <div className="mobile-bar">
+        <Link className="logo" href="/app"><span className="mark" /><span className="display">Beyond</span></Link><span className="spacer" />
+        <button className="icon" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+      </div>
+      {open ? <button className="scrim" aria-label="Close menu" onClick={() => setOpen(false)} /> : null}
+      <Sidebar open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <LegacyHashRedirect />
       <DashboardProvider fallback={(boot) => <div className="shell"><main className="main" id="main"><Fallback boot={boot} /></main></div>}>
         <div className="shell">
-          <Sidebar />
+          <Navigation />
           <main className="main" id="main">{children}</main>
         </div>
       </DashboardProvider>

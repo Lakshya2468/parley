@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CHANNEL_LABEL, STATUS_LABEL, ago, api, markdown, onLive } from "./core";
 import { useDash } from "./context";
+import { dueLabel, isCurrent, moveDialog, promiseTone, putPromise, type PromiseItem } from "./promises";
 import { fail, modal, toast } from "./ui";
 
 const VIEWS: [string, string, Record<string, string>][] = [
@@ -118,7 +119,7 @@ export function Inbox({ convId }: { convId: string | null }) {
   const setFilter = (k: keyof Filters, v: string) => setFilters((f) => ({ ...f, [k]: v }));
 
   return (
-    <div className="inbox">
+    <div className={`inbox ${convId ? "has-conv" : ""}`}>
       <aside className="inbox-views">
         <div className="eyebrow px-2.5 pt-1 pb-2">Views</div>
         {VIEWS.map(([k, l]) => <button key={k} className={`view ${k === view ? "on" : ""}`} data-v={k} onClick={() => setView(k)}>{l}<span className="ct" data-count={k} /></button>)}
@@ -136,7 +137,9 @@ export function Inbox({ convId }: { convId: string | null }) {
         </div>
       </aside>
       <section className="inbox-list">
-        <div className="inbox-search"><input className="input" id="q" placeholder="Search messages, emails…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="inbox-search"><input className="input" id="q" placeholder="Search messages, emails…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="select sm inbox-view-select" aria-label="View" value={view} onChange={(e) => setView(e.target.value)}>{VIEWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </div>
         <div id="list">
           {list === null ? null : list.length ? list.map((c) => (
             <button key={c.id} className={`conv-item ${convId === c.id ? "on" : ""} ${c.unread ? "unread" : ""}`} data-id={c.id} onClick={() => router.replace(`/app/inbox/${c.id}`, { scroll: false })}>
@@ -151,7 +154,7 @@ export function Inbox({ convId }: { convId: string | null }) {
                 {c.unread ? <span className="dot-unread" /> : null}
               </div>
             </button>
-          )) : <div className="empty">Nothing here. {view === "active" ? "No one is waiting for a human. 🎉" : ""}</div>}
+          )) : <div className="empty">Nothing here. {view === "active" ? "No one is waiting for a person." : ""}</div>}
         </div>
       </section>
       <section className="inbox-conv" id="conv">
@@ -166,6 +169,10 @@ export function Inbox({ convId }: { convId: string | null }) {
 function Conversation({ c, escalation, catalog, refresh }: { c: any; escalation: any; catalog: Record<string, any>; refresh: () => Promise<void> }) {
   const { me, agents, members, can } = useDash();
   const callDialog = useCallDialog();
+  const router = useRouter();
+  const [promises, setPromises] = useState<PromiseItem[]>([]);
+  const loadPromises = useCallback(() => { api("GET", `/api/promises?conversation=${c.id}`).then((r) => setPromises(r.promises)).catch(() => {}); }, [c.id]);
+  useEffect(() => { loadPromises(); return onLive((ev, d) => { if (ev === "promise" && d.conversationId === c.id) loadPromises(); }); }, [c.id, loadPromises]);
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [reply, setReply] = useState("");
   const [assisting, setAssisting] = useState<string | null>(null);
@@ -183,7 +190,7 @@ function Conversation({ c, escalation, catalog, refresh }: { c: any; escalation:
     ...(c.notes || []).map((n: any) => ({ kind: "note" as const, at: n.at, n })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
-  useEffect(() => { if (tx.current) tx.current.scrollTop = tx.current.scrollHeight; }, [c.messages.length, c.notes?.length]);
+  useEffect(() => { if (tx.current) tx.current.scrollTop = tx.current.scrollHeight; }, [c.messages.length, c.notes?.length, promises.length]);
 
   const put = (patch: Record<string, unknown>) => api("PUT", `/api/conversations/${c.id}`, patch).then(refresh).catch(fail);
   const post = (path: string, body?: unknown) => api("POST", `/api/conversations/${c.id}/${path}`, body);
@@ -212,6 +219,7 @@ function Conversation({ c, escalation, catalog, refresh }: { c: any; escalation:
   return (
     <>
       <header className="conv-head">
+        <button className="icon conv-back" aria-label="Back to the list" onClick={() => router.push("/app/inbox")}>←</button>
         <div className="flex-1 min-w-0">
           <div className="conv-title">{who(c)} {c.contact?.verified ? <span className="chip ok" title="Identity verified by your website">verified</span> : null}</div>
           <div className="hint mt-0.5 mb-0">
@@ -245,7 +253,7 @@ function Conversation({ c, escalation, catalog, refresh }: { c: any; escalation:
           {ws.teams.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select></label>
         <label>Priority <select className="select sm" id="mPriority" disabled={!canReply} value={c.priority} onChange={(e) => put({ priority: e.target.value })}>
-          {["low", "normal", "high"].map((p) => <option key={p}>{p}</option>)}
+          {["low", "normal", "high", "urgent"].map((p) => <option key={p}>{p}</option>)}
         </select></label>
         <div className="tags">
           {ws.tags.map((t: string) => (
@@ -256,7 +264,7 @@ function Conversation({ c, escalation, catalog, refresh }: { c: any; escalation:
       </div>
       {c.handoff ? (
         <div className="handoff-note">
-          <b>Handed off</b> by {c.handoff.by} {ago(c.handoff.at)} · {c.handoff.reason || ""}
+          <b>Handed off</b> by {c.handoff.by === "ai" ? "AI" : c.handoff.by} {ago(c.handoff.at)} · {c.handoff.reason || ""}
           {c.handoff.summary ? <div>{c.handoff.summary}</div> : null}
           {external ? (
             <div className="hint">
@@ -268,6 +276,16 @@ function Conversation({ c, escalation, catalog, refresh }: { c: any; escalation:
           ) : null}
         </div>
       ) : null}
+      {promises.filter(isCurrent).slice(-3).map((p) => (
+        <div key={p.id} className={`promise-strip ${promiseTone(p)}`}>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round"><path d="M20.500 11.500a8.500 8.500 0 1 1-4.600-7" /><path d="M8.500 11.500l3 3L21 5" /></svg>
+          <div className="t"><b>{p.what}</b> · {dueLabel(p)}</div>
+          {canReply && p.status !== "kept" ? <>
+            <button className="btn ghost sm" onClick={() => moveDialog(p, loadPromises)}>Move</button>
+            <button className="btn sm" onClick={() => putPromise(p.id, { status: "kept" }).then(() => { toast("Marked as kept"); loadPromises(); }).catch(fail)}>Mark kept</button>
+          </> : null}
+        </div>
+      ))}
       <div className="transcript" id="tx" ref={tx}>
         {timeline.map((t) => t.kind === "note"
           ? <div key={t.n.id} className="t-note"><b>{t.n.author}</b> · internal note · {ago(t.n.at)}<div>{t.n.content}</div></div>
@@ -280,7 +298,7 @@ function Conversation({ c, escalation, catalog, refresh }: { c: any; escalation:
             <button className={mode === "reply" ? "on" : ""} data-m="reply" onClick={() => setMode("reply")}>Reply</button>
             <button className={mode === "note" ? "on" : ""} data-m="note" onClick={() => setMode("note")}>Internal note</button>
           </div>
-          <textarea className="textarea" id="reply" rows={3} value={reply} onChange={(e) => setReply(e.target.value)}
+          <textarea className="textarea" id="reply" aria-label="Reply" rows={2} value={reply} onChange={(e) => setReply(e.target.value)}
             placeholder={mode === "note" ? "Only your team sees notes…" : ai ? "Replying takes over from the AI…" : "Write a reply…"}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(false); }} />
           <div className="row wrap gap-1.5">
@@ -320,8 +338,9 @@ function Msg({ m }: { m: any }) {
       <div className="f">
         <span>{author} · {new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
         {m.sources?.length ? <span>Sources: {m.sources.map((s: any) => s.title).join(", ")}</span> : m.role === "assistant" ? <span>No matching knowledge</span> : null}
+        {t?.delivery?.ok === false ? <span className="error">Not delivered: {t.delivery.error}</span> : null}
         {m.rating ? <span>{m.rating === "up" ? "👍" : "👎"}</span> : null}
-        {t ? (
+        {t && (t.provider || t.tools?.length || t.error) ? (
           <>
             <button className="linkish" data-trace onClick={() => setShowTrace((v) => !v)}>trace</button>
             <div className="trace-pop" hidden={!showTrace}>

@@ -51,14 +51,19 @@ export async function metrics(workspaceId: string, { agentId, days = 30 }: { age
     csat: { average: avg(csat), count: csat.length, distribution: [1, 2, 3, 4, 5].map((s) => csat.filter((x) => x === s).length) },
     thumbs: { up: answers.filter((m) => m.rating === "up").length, down: answers.filter((m) => m.rating === "down").length },
     firstResponseMinutes: avg(frt), resolutionMinutes: avg(ttr), aiLatencyMs: avg(latency),
-    unanswered: answers.filter((m) => !m.sources?.length && m.trace?.provider !== undefined).length,
+    unanswered: convs.reduce((n, c) => n + c.messages.filter((m, i) => {
+      const q = c.messages[i - 1];
+      return m.role === "assistant" && !m.sources?.length && !m.trace?.tools?.length && m.trace?.provider !== undefined && q?.role === "user" && !isSmallTalk(q.content);
+    }).length, 0),
     leads: Number(leads), byDay: byDay as typeof byDay | undefined, byChannel: tally(convs, (c) => c.channel), actions: tally(tools, (t) => t.tool),
     topics, sentiment, classified: convs.filter((c) => c.insights).length,
   };
 }
 
 const SMALL_TALK = /^(hi|hey|hello|yo|thanks|thank you|ok|okay|bye|good (morning|afternoon|evening))[\s!.?]*(there)?[\s!.?]*$/i;
-const isSmallTalk = (t: string) => SMALL_TALK.test(String(t).trim()) || String(t).trim().length < 4 || /^\[(Form submitted|Customer pressed)/.test(t);
+const isSmallTalk = (t: string) => SMALL_TALK.test(String(t).trim()) || String(t).trim().length < 4 || (/\b(thanks|thank you|thx|cheers)\b/i.test(t) && t.length < 40 && !t.includes("?")) || (t.length < 40 && /^(?:that['’]?s |that is |this is )?(?:really |very |so )?(?:helpful|great|perfect|amazing|awesome|brilliant|lovely|got it|sounds good)\b[^?]*$/i.test(t.trim()))
+  || /^\S+@\S+$/.test(t.trim()) || /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,? [^?]*\d{1,2}:\d{2}[^?]*$/i.test(t.trim()) // an answer to a form or a picked time
+  || /^\[(Form submitted|Customer pressed)/.test(t);
 
 export async function gaps(workspaceId: string, { agentId, days = 30, limit = 30 }: { agentId?: string; days?: number; limit?: number } = {}) {
   const out: { conversationId: string; agentId: string; question: string; answer: string; reason: string; at: string }[] = [];
@@ -94,7 +99,7 @@ export async function classify(workspaceId: string, { agentId, max = 40 }: { age
         }
       }
     } catch (e) {
-      console.warn("[parley] classify failed:", errMsg(e));
+      console.warn("[beyond] classify failed:", errMsg(e));
       break;
     }
   }

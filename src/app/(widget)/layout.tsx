@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { mona } from "@/lib/fonts";
 import "@/styles/widget.css";
 
 export const metadata: Metadata = {
@@ -10,7 +11,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default function WidgetLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={mona.variable} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

@@ -39,7 +39,7 @@ export function Analytics() {
   const header = (
     <header className="top">
       <div className="top-row">
-        <h1 className="serif">Analytics</h1><span className="spacer" />
+        <h1 className="display">Analytics</h1><span className="spacer" />
         <select className="select sm max-w-55" id="aAgent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
           <option value="">All agents</option>
           {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -87,7 +87,7 @@ export function Analytics() {
               <div><span className="eyebrow">Time to resolve</span><b>{minutes(m.resolutionMinutes)}</b></div>
               <div><span className="eyebrow">AI reply time</span><b>{m.aiLatencyMs ? (m.aiLatencyMs / 1000).toFixed(1) + "s" : "–"}</b></div>
               <div><span className="eyebrow">Waiting now</span><b>{fmt(m.open)}</b></div>
-              <div><span className="eyebrow">👍 / 👎</span><b>{m.thumbs.up} / {m.thumbs.down}</b></div>
+              <div><span className="eyebrow">Helpful / not</span><b>{m.thumbs.up} / {m.thumbs.down}</b></div>
               <div><span className="eyebrow">No-knowledge answers</span><b>{fmt(m.unanswered)}</b></div>
             </div>
             <div className="eyebrow mt-4 mb-1.5">CSAT distribution</div>

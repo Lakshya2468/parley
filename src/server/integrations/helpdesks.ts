@@ -1,9 +1,10 @@
 // "Bring your own helpdesk": create a ticket in the team's existing tool when the AI hands off.
+import { env } from "../env";
 import { safeFetch } from "../platform";
 
-// Test hook: route every integration call through a mock (PARLEY_TEST_API_BASE=http://127.0.0.1:4398/x).
+// Test hook: route every integration call through a mock (BEYOND_TEST_API_BASE=http://127.0.0.1:4398/x).
 const u = (url: string) => {
-  const base = process.env.PARLEY_TEST_API_BASE;
+  const base = env("TEST_API_BASE");
   if (!base) return url;
   const x = new URL(url);
   return `${base}/${x.host}${x.pathname}${x.search}`;
@@ -45,14 +46,14 @@ export async function createTicket(target: string, c: Record<string, any>, t: Ti
     case "zendesk": {
       const { data } = await call(`https://${host(c.zendeskSubdomain).replace(/\.zendesk\.com$/, "")}.zendesk.com/api/v2/tickets.json`, {
         method: "POST", headers: { authorization: basic(`${c.zendeskEmail}/token`, c.zendeskToken) },
-        body: JSON.stringify({ ticket: { subject: t.subject, comment: { body: t.description }, requester: email ? { email, name } : undefined, priority: t.priority === "high" ? "high" : "normal", tags: ["parley"] } }),
+        body: JSON.stringify({ ticket: { subject: t.subject, comment: { body: t.description }, requester: email ? { email, name } : undefined, priority: t.priority === "high" ? "high" : "normal", tags: ["beyond"] } }),
       });
       return { id: data.ticket?.id };
     }
     case "freshdesk": {
       const { data } = await call(`https://${host(c.freshdeskDomain)}/api/v2/tickets`, {
         method: "POST", headers: { authorization: basic(c.freshdeskKey, "X") },
-        body: JSON.stringify({ subject: t.subject, description: `<pre>${esc(t.description)}</pre>`, email: email || "unknown@visitor.invalid", name, status: 2, priority: t.priority === "high" ? 3 : 2, tags: ["parley"] }),
+        body: JSON.stringify({ subject: t.subject, description: `<pre>${esc(t.description)}</pre>`, email: email || "unknown@visitor.invalid", name, status: 2, priority: t.priority === "high" ? 3 : 2, tags: ["beyond"] }),
       });
       return { id: data.id };
     }
@@ -104,7 +105,7 @@ export async function createTicket(target: string, c: Record<string, any>, t: Ti
       const { data } = await call(`https://${host(c.gorgiasDomain).replace(/\.gorgias\.com$/, "")}.gorgias.com/api/tickets`, {
         method: "POST", headers: { authorization: basic(c.gorgiasEmail, c.gorgiasKey) },
         body: JSON.stringify({
-          channel: "api", via: "api", subject: t.subject, customer: email ? { email, name } : undefined, tags: [{ name: "parley" }],
+          channel: "api", via: "api", subject: t.subject, customer: email ? { email, name } : undefined, tags: [{ name: "beyond" }],
           messages: [{ channel: "api", via: "api", from_agent: false, subject: t.subject, body_text: t.description, sender: { email: email || "unknown@visitor.invalid", name } }],
         }),
       });
@@ -114,7 +115,7 @@ export async function createTicket(target: string, c: Record<string, any>, t: Ti
       const { data: tok } = await call("https://api.helpscout.net/v2/oauth2/token", { method: "POST", body: JSON.stringify({ grant_type: "client_credentials", client_id: c.hsClientId, client_secret: c.hsClientSecret }) });
       const { r } = await call("https://api.helpscout.net/v2/conversations", {
         method: "POST", headers: { authorization: `Bearer ${tok.access_token}` },
-        body: JSON.stringify({ subject: t.subject, mailboxId: Number(c.hsMailboxId), type: "chat", status: "active", customer: { email: email || "unknown@visitor.invalid", firstName: name }, threads: [{ type: "customer", customer: { email: email || "unknown@visitor.invalid" }, text: t.description }], tags: ["parley"] }),
+        body: JSON.stringify({ subject: t.subject, mailboxId: Number(c.hsMailboxId), type: "chat", status: "active", customer: { email: email || "unknown@visitor.invalid", firstName: name }, threads: [{ type: "customer", customer: { email: email || "unknown@visitor.invalid" }, text: t.description }], tags: ["beyond"] }),
       });
       return { id: r.headers.get("resource-id") };
     }

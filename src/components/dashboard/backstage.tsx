@@ -16,7 +16,7 @@ export function Backstage() {
   return (
     <>
       <header className="top">
-        <div className="top-row"><h1 className="serif">Backstage</h1><span className="hint m-0">Your AI analyst: it reads every conversation and proposes improvements you review.</span></div>
+        <div className="top-row"><h1 className="display">Backstage</h1><span className="hint m-0">Your AI analyst: it reads every conversation and proposes improvements you review.</span></div>
         <nav className="tabs">
           {/* In-page tabs: the links only switch the view below. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -79,7 +79,7 @@ function Chat() {
         {thread.length ? thread.map((m, i) => <Bubble key={i} m={m} />) : (
           <div className="bs-empty">
             <div className="bs-spark">✦</div>
-            <h2 className="serif">Ask anything about your customers</h2>
+            <h2 className="display">Ask anything about your customers</h2>
             <div className="bs-prompts">{PROMPTS.map((p) => <button key={p} className="starter" onClick={() => send(p)}>{p}</button>)}</div>
           </div>
         )}

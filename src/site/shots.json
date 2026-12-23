@@ -1,0 +1,62 @@
+{
+  "home": [
+    1440,
+    900
+  ],
+  "inbox": [
+    1440,
+    900
+  ],
+  "promises": [
+    1440,
+    900
+  ],
+  "analytics": [
+    1440,
+    900
+  ],
+  "knowledge": [
+    1440,
+    900
+  ],
+  "procedures": [
+    1440,
+    900
+  ],
+  "actions": [
+    1440,
+    900
+  ],
+  "channels": [
+    1440,
+    900
+  ],
+  "tests": [
+    1440,
+    900
+  ],
+  "integrations": [
+    1440,
+    900
+  ],
+  "calendar": [
+    852,
+    515
+  ],
+  "promise-list": [
+    976,
+    640
+  ],
+  "promise-heard": [
+    770,
+    684
+  ],
+  "widget": [
+    504,
+    840
+  ],
+  "promise-seen": [
+    840,
+    624
+  ]
+}

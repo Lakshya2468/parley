@@ -3,27 +3,37 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sample store · Parley embed test</title>
+  <meta name="robots" content="noindex" />
+  <title>Fernhill Kitchen (sample shop) · Beyond embed test</title>
   <style>
-    body { margin: 0; font: 16px/1.6 Georgia, serif; color: #222; background: #fbfaf7; }
-    header { padding: 20px 6vw; border-bottom: 1px solid #e5e1d8; display: flex; justify-content: space-between; align-items: center; }
-    header b { font-size: 22px; letter-spacing: .02em; }
-    nav a { margin-left: 22px; color: #555; text-decoration: none; font: 500 14px system-ui, sans-serif; }
-    main { max-width: 760px; margin: 0 auto; padding: 72px 6vw; }
-    h1 { font-size: 46px; line-height: 1.1; font-weight: 400; margin: 0 0 18px; }
-    .note { font: 13px system-ui, sans-serif; background: #fff3cd; border: 1px solid #f2d77e; padding: 10px 14px; border-radius: 10px; margin-bottom: 40px; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px; }
-    .grid div { aspect-ratio: 4/5; background: linear-gradient(160deg, #ece7dc, #d9d2c3); border-radius: 12px; }
-    button.help { font: 600 14px system-ui, sans-serif; padding: 10px 16px; border-radius: 10px; border: 1px solid #222; background: #fff; cursor: pointer; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.6 ui-sans-serif, system-ui, sans-serif; color: #1f2a22; background: #f3f1e9; }
+    .note { font-size: 13px; background: #1f2a22; color: #f3f1e9; padding: 8px 16px; text-align: center; }
+    header { padding: 22px 5vw; display: flex; justify-content: space-between; align-items: center; }
+    header b { font: 600 22px Georgia, serif; } nav a { margin-left: 26px; color: #4b574e; text-decoration: none; font-weight: 500; font-size: 14px; }
+    main { max-width: 1280px; margin: 0 auto; padding: 32px 5vw 80px; }
+    .hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 40px; padding-bottom: 48px; }
+    h1 { font: 400 clamp(38px, 5vw, 66px)/1.04 Georgia, serif; margin: 0 0 18px; } .hero p { font-size: 18px; max-width: 38ch; margin: 0 0 24px; color: #4b574e; }
+    .help { font: 600 14px system-ui, sans-serif; padding: 12px 18px; border-radius: 99px; border: 0; background: #2f5d43; color: #fff; cursor: pointer; }
+    .hero svg { width: 100%; background: #dfe6d8; border-radius: 28px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .grid svg { width: 100%; border-radius: 20px; background: #e9e5d8; display: block; } .grid p { margin: 10px 2px; font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; }
+    @media (max-width: 700px) { .hero, .grid { grid-template-columns: 1fr; } nav { display: none; } }
   </style>
 </head>
 <body>
-  <header><b>NORTHWIND GOODS</b><nav><a href="#">Shop</a><a href="#">Journal</a><a href="#">Help</a></nav></header>
+  <div class="note">A sample shop for trying your Beyond chat. The bubble in the corner is your agent.</div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="pot" viewBox="0 0 400 300"><ellipse cx="200" cy="244" rx="120" ry="10" fill="#000" opacity=".08"/><path d="M92 146h216v62a34 34 0 0 1-34 34H126a34 34 0 0 1-34-34z" fill="currentColor"/><path d="M92 158H72a8 8 0 0 0-8 8v8a8 8 0 0 0 8 8h20M308 158h20a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8h-20" fill="none" stroke="currentColor" stroke-width="13"/><path d="M84 140c8-42 58-58 116-58s108 16 116 58z" fill="currentColor"/><path d="M84 140h232v9H84z" fill="#000" opacity=".16"/><rect x="184" y="62" width="32" height="20" rx="9" fill="#c9a558"/><path d="M118 122c16-18 44-25 70-26" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none" opacity=".35"/></symbol></svg>
+  <header><b>Fernhill Kitchen</b><nav><a href="#">Cookware</a><a href="#">Registry</a><a href="#">Orders</a></nav></header>
   <main>
-    <div class="note">This is a sample website for testing your Parley embed. The chat bubble in the corner is your agent.</div>
-    <h1>Well-made things for slow mornings.</h1>
-    <p>Handmade ceramics, linen and pantry goods from small studios. Questions about an order? <button class="help" onclick="Parley.open()">Ask our assistant</button></p>
-    <div class="grid"><div></div><div></div><div></div></div>
+    <div class="hero">
+      <div><h1>Pots worth handing down.</h1><p>Enamelled cast iron, covered for life. Not sure which size you need?</p><button class="help" onclick="Beyond.open()">Ask Fern</button></div>
+      <svg viewBox="0 0 400 300" color="#2f5d43"><use href="#pot"/></svg>
+    </div>
+    <div class="grid">
+      <div><svg viewBox="0 0 400 300" color="#b5485a"><use href="#pot"/></svg><p><span>Dutch oven, Rosehip</span><span>$189</span></p></div>
+      <div><svg viewBox="0 0 400 300" color="#4f7fa3"><use href="#pot"/></svg><p><span>Dutch oven, Lake Blue</span><span>$189</span></p></div>
+      <div><svg viewBox="0 0 400 300" color="#d8cbb0"><use href="#pot"/></svg><p><span>Dutch oven, Oat</span><span>$189</span></p></div>
+    </div>
   </main>
   <script>
     const id = new URLSearchParams(location.search).get("agent");

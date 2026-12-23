@@ -1,8 +1,9 @@
 // Claude agent loop: streaming manual tool loop on the Messages API.
+import { env } from "../env";
 import Anthropic from "@anthropic-ai/sdk";
 import type { RunOpts, RunResult } from "./types";
 
-export const CLAUDE_DEFAULT = process.env.PARLEY_MODEL || "claude-opus-5-5";
+export const CLAUDE_DEFAULT = env("MODEL") || "claude-opus-5-5";
 
 let client: Anthropic | null = null;
 let unavailable: string | null = null;

@@ -1,16 +1,17 @@
-/*! Parley embed loader. Usage:
- *  <script src="https://YOUR-PARLEY-HOST/embed.js" data-agent="agt_xxx" defer></script>
+/*! Beyond embed loader. Usage:
+ *  <script src="https://YOUR-BEYOND-HOST/embed.js" data-agent="agt_xxx" defer></script>
  *  Optional: data-open="true" opens the chat on load.
- *  JS API: Parley.open() · Parley.close() · Parley.toggle() · Parley.identify({ userId, email, name, hash, metadata })
+ *  JS API: Beyond.open() · Beyond.close() · Beyond.toggle() · Beyond.identify({ userId, email, name, hash, metadata })
  */
 (function () {
-  var queued = (window.Parley && window.Parley.q) || [];
-  if (window.Parley && window.Parley.__loaded) return;
+  // window.Parley is the old name; sites that still use it keep working.
+  var queued = ((window.Beyond && window.Beyond.q) || []).concat((window.Parley && window.Parley.q) || []);
+  if (window.Beyond && window.Beyond.__loaded) return;
   var script = document.currentScript || document.querySelector('script[src*="embed.js"][data-agent]');
   if (!script) return;
   var agentId = script.getAttribute("data-agent");
   var origin = new URL(script.src, location.href).origin;
-  var P = "parley-" + Math.random().toString(36).slice(2, 7);
+  var P = "beyond-" + Math.random().toString(36).slice(2, 7);
 
   var css =
     "." + P + "-btn{position:fixed;bottom:20px;z-index:2147483000;width:58px;height:58px;border-radius:18px;border:0;cursor:pointer;display:grid;place-items:center;box-shadow:0 10px 30px -8px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.15);transition:transform .2s cubic-bezier(.2,.9,.3,1.3)}" +
@@ -46,7 +47,7 @@
 
   var label = null, isOpen = false, loaded = false, ready = false, identity = null, unread = 0;
 
-  function sendIdentity() { if (ready && identity) frame.contentWindow.postMessage({ type: "parley:identify", identity: identity }, origin); }
+  function sendIdentity() { if (ready && identity) frame.contentWindow.postMessage({ type: "beyond:identify", identity: identity }, origin); }
   function load() {
     if (loaded) return;
     loaded = true;
@@ -66,9 +67,9 @@
 
   window.addEventListener("message", function (e) {
     if (e.origin !== origin || e.source !== frame.contentWindow || !e.data) return;
-    if (e.data.type === "parley:close") set(false);
-    if (e.data.type === "parley:ready") { ready = true; sendIdentity(); }
-    if (e.data.type === "parley:unread" && !isOpen) setUnread(unread + 1);
+    if (e.data.type === "beyond:close") set(false);
+    if (e.data.type === "beyond:ready") { ready = true; sendIdentity(); }
+    if (e.data.type === "beyond:unread" && !isOpen) setUnread(unread + 1);
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && isOpen) set(false); });
 
@@ -96,7 +97,8 @@
       if (window.requestIdleCallback) window.requestIdleCallback(load, { timeout: 3000 });
       else setTimeout(load, 1200);
       if (script.getAttribute("data-open") === "true") set(true);
-    });
+    })
+    .catch(function () { /* offline or blocked: the page works as if the widget weren't there */ });
 
   function ink(hex) {
     var m = String(hex).replace("#", "").match(/.{2}/g);
@@ -105,13 +107,14 @@
     return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] > 0.45 ? "#17150f" : "#fff";
   }
 
-  window.Parley = {
+  window.Beyond = {
     __loaded: true,
     open: function () { set(true); },
     close: function () { set(false); },
     toggle: function () { set(!isOpen); },
-    // Identity is verified on the server: hash = HMAC-SHA256(identitySecret, userId).
+    // Identity is verified on the server: hash = HMAC-SHA256(identitySecret, userId + "|" + email).
     identify: function (u) { identity = u || null; sendIdentity(); },
   };
-  for (var i = 0; i < queued.length; i++) window.Parley.identify(queued[i]);
+  window.Parley = window.Beyond;
+  for (var i = 0; i < queued.length; i++) window.Beyond.identify(queued[i]);
 })();

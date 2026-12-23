@@ -17,7 +17,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ job: str
   try {
     return Response.json({ job, result: await runJob(job) });
   } catch (e) {
-    console.error(`[parley] cron ${job} failed:`, e);
+    console.error(`[beyond] cron ${job} failed:`, e);
     return Response.json({ error: "Job failed" }, { status: 500 });
   }
 }

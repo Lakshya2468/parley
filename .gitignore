@@ -20,7 +20,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-# local AI-tool folders (each developer's own; not part of Parley)
+# local AI-tool folders (each developer's own; not part of Beyond)
 .claude/
 .hallmark/
 

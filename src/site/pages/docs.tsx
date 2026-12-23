@@ -1,4 +1,3 @@
-// Generated from the original server-rendered page; edit freely.
 import type { PageProps } from "../types";
 
 export default function DocsPage({ base }: PageProps) {

@@ -9,6 +9,7 @@ import * as authRoutes from "./routes/auth";
 import * as dashRoutes from "./routes/dashboard";
 import * as publicRoutes from "./routes/public";
 import * as v1Routes from "./routes/v1";
+import * as connectRoutes from "./routes/connect";
 import * as mcp from "./mcp";
 import * as slack from "./channels/slack";
 import * as meta from "./channels/meta";
@@ -16,15 +17,15 @@ import * as telegram from "./channels/telegram";
 import * as twilio from "./channels/twilio";
 import * as email from "./channels/email";
 
-const g = globalThis as unknown as { __parleyRouter?: ReturnType<typeof createRouter> };
+const g = globalThis as unknown as { __beyondRouter?: ReturnType<typeof createRouter> };
 function router() {
-  if (!g.__parleyRouter) {
+  if (!g.__beyondRouter) {
     const r = createRouter();
-    for (const m of [authRoutes, dashRoutes, publicRoutes, v1Routes, mcp, slack, meta, telegram, twilio, email]) m.mount(r);
+    for (const m of [authRoutes, dashRoutes, connectRoutes, publicRoutes, v1Routes, mcp, slack, meta, telegram, twilio, email]) m.mount(r);
     dashRoutes.mountStripe(r);
-    g.__parleyRouter = r;
+    g.__beyondRouter = r;
   }
-  return g.__parleyRouter;
+  return g.__beyondRouter;
 }
 
 async function resolveWorkspace(ctx: Ctx) {
@@ -68,7 +69,7 @@ export async function dispatch(req: Request): Promise<Response> {
     }
 
     // CSRF: dashboard writes must come from our own JavaScript (a custom header forces a CORS preflight).
-    if (isApi && !isMachine && !path.startsWith("/api/public/") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.get("x-requested-with") !== "parley") {
+    if (isApi && !isMachine && !path.startsWith("/api/public/") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.get("x-requested-with") !== "beyond") {
       throw new HttpError(403, "Missing CSRF header");
     }
 
@@ -79,7 +80,7 @@ export async function dispatch(req: Request): Promise<Response> {
     res = await hit.handler(ctx);
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 500;
-    if (status === 500) console.error("[parley]", req.method, url.pathname, err);
+    if (status === 500) console.error("[beyond]", req.method, url.pathname, err);
     res = json({ error: status === 500 ? "Server error" : (err as Error).message, ...((err instanceof HttpError && err.extra) || {}) }, status);
   }
   if (cookies.length) {
