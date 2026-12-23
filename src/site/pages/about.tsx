@@ -17,8 +17,6 @@ export default function AboutPage({ act }: PageProps) {
             <h2>What we believe</h2>
             <p>An answer is only half the job. The customer who asks about a return wants the return started. So Beyond follows written procedures and takes real actions, and it asks before anything risky.</p>
             <p>The agent should show its sources, say when it does not know, and hand over gracefully. Your team should always be one click away.</p>
-            <h2>Who is behind Beyond</h2>
-            <p><span className="fill" data-fill="company-story">The founding story, the team and where you are based go here.</span></p>
           </div></div></section><section className="close board">
         <div className="container close-grid">
           <h2>Try the agent this page describes.</h2>

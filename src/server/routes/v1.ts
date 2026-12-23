@@ -6,7 +6,7 @@ import { handle, reply, startConversation } from "../engine";
 import { summary, publicMessage, staffReply, setStatus, handBackToAi } from "../helpdesk";
 import { metrics } from "../analytics";
 import { addSource, fetchPage } from "../knowledge";
-import { audit } from "../platform";
+import { audit, sampleLocked, SAMPLE_LOCKED } from "../platform";
 import { placeCall } from "../channels/twilio";
 import { listPromises } from "../promises";
 import { db, T, getAgent, getConv, patchConv, bumpKnowledge, leadsOf, type Workspace, type ApiKey, type Conversation } from "../repo";
@@ -125,6 +125,7 @@ export function mount(r: Router) {
   r.post("/api/v1/agents/:id/sources", async (ctx) => {
     need(ctx); await limited(ctx);
     const a = await agentOf(ctx, ctx.params.id);
+    if (await sampleLocked(ctx.workspace, a)) fail(402, SAMPLE_LOCKED);
     const b = await ctx.body();
     let s;
     if (b.type === "qa" && b.question && b.answer) s = await addSource(a, { type: "qa", title: String(b.question).slice(0, 140), question: String(b.question).slice(0, 4000), answer: String(b.answer).slice(0, 50_000) });
@@ -140,6 +141,7 @@ export function mount(r: Router) {
   r.delete("/api/v1/agents/:id/sources/:sid", async (ctx) => {
     need(ctx); await limited(ctx);
     const a = await agentOf(ctx, ctx.params.id);
+    if (await sampleLocked(ctx.workspace, a)) fail(402, SAMPLE_LOCKED);
     await db().delete(T.sources).where(and(eq(T.sources.id, ctx.params.sid), eq(T.sources.agentId, a.id)));
     await bumpKnowledge(a);
     return json({ ok: true });

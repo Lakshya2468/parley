@@ -73,7 +73,10 @@ export async function readRawBody(req: Request): Promise<Buffer> {
 export function parseBody(raw: Buffer, type: string) {
   if (!raw.length) return {};
   if (type.includes("application/x-www-form-urlencoded")) return Object.fromEntries(new URLSearchParams(raw.toString("utf8")));
-  try { return JSON.parse(raw.toString("utf8")); } catch { fail(400, "Invalid JSON body"); }
+  let data: unknown;
+  try { data = JSON.parse(raw.toString("utf8")); } catch { fail(400, "Invalid JSON body"); }
+  if (!data || typeof data !== "object") fail(400, "Invalid JSON body"); // handlers read fields off it
+  return data;
 }
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {

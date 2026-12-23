@@ -1,15 +1,19 @@
 // Provider selection + a common interface over Gemini and Claude.
 import { env } from "../env";
-import { geminiRun, geminiAvailable, GEMINI_DEFAULT, geminiState, transient as geminiTransient } from "./gemini";
-import { claudeRun, claudeAvailable, CLAUDE_DEFAULT, claudeErrorKind, markClaudeUnavailable } from "./claude";
+import { geminiRun, geminiAvailable, GEMINI_DEFAULT, geminiState, transient as geminiTransient, keyRejected } from "./gemini";
+import { claudeRun, claudeAvailable, CLAUDE_DEFAULT, claudeErrorKind, pauseClaude } from "./claude";
 import type { ChatMessage, RunOpts, ToolDef, ToolCall } from "./types";
 
 export type { ChatMessage, ToolDef, ToolCall };
-let geminiRejected: string | null = null;
+// A rejected key pauses Gemini briefly, then it is tried again, so one bad reply can't switch it off until a restart.
+const RETRY_MS = 60_000;
+const KEY_REJECTED = "Google rejected the Gemini key. Check GEMINI_API_KEY.";
+let geminiPausedUntil = 0;
+const geminiRejected = () => (geminiPausedUntil > Date.now() ? KEY_REJECTED : null);
 
 export function providers() {
   return {
-    gemini: { available: geminiAvailable() && !geminiRejected, defaultModel: GEMINI_DEFAULT, reason: geminiRejected },
+    gemini: { available: geminiAvailable() && !geminiRejected(), defaultModel: GEMINI_DEFAULT, reason: geminiRejected() },
     claude: { available: claudeAvailable(), defaultModel: CLAUDE_DEFAULT },
   };
 }
@@ -29,7 +33,7 @@ export function resolveProvider(agent: AgentLike): "gemini" | "claude" | null {
 
 export function status(agent: AgentLike) {
   const provider = resolveProvider(agent);
-  if (!provider) return { live: false, provider: null, model: null, reason: geminiRejected || "No API key found. Set GEMINI_API_KEY or ANTHROPIC_API_KEY in your environment." };
+  if (!provider) return { live: false, provider: null, model: null, reason: geminiRejected() || "No API key found. Set GEMINI_API_KEY or ANTHROPIC_API_KEY in your environment." };
   const model = provider === "gemini" ? (agent?.model || geminiState.lastModel) : (agent?.model || CLAUDE_DEFAULT);
   return { live: true, provider, model, reason: null };
 }
@@ -48,14 +52,16 @@ export async function run({ agent, ...rest }: Omit<RunOpts, "effort" | "model"> 
     return { ...r, provider };
   } catch (err: any) {
     if (provider === "gemini") {
-      if ([401, 403].includes(err.status) || /api key not valid|api_key_invalid/i.test(err.message)) {
-        geminiRejected = "Google rejected the Gemini key. Check GEMINI_API_KEY.";
-        throw new AiError("auth", geminiRejected);
+      if (keyRejected(err)) {
+        geminiPausedUntil = Date.now() + RETRY_MS;
+        throw new AiError("auth", KEY_REJECTED);
       }
+      // Every model refused: "auth" makes the engine answer from the knowledge base. No pause, so the next message tries again.
+      if (err.status === 403) throw new AiError("auth", err.message);
       throw new AiError(geminiTransient(err) ? "busy" : "error", err.message);
     }
     const kind = claudeErrorKind(err);
-    if (kind === "auth") markClaudeUnavailable(err.message);
+    if (kind === "auth") pauseClaude(RETRY_MS);
     throw new AiError(kind, err.message);
   }
 }

@@ -56,6 +56,7 @@ export default async function setup(project: TestProject) {
     PUBLIC_URL: baseUrl,
     BEYOND_ALLOW_PRIVATE_URLS: "1",
     BEYOND_METERED: "1",
+    BEYOND_SIGNUPS: "1",
     BEYOND_DISABLE_JOBS: "1",
     SLACK_API_BASE: `${mockBase}/slack`,
     META_GRAPH_BASE: `${mockBase}/graph`,

@@ -1,4 +1,5 @@
 // Deliver a teammate's reply back to the visitor on the channel they used.
+import { mailConfigured, notifyEmail } from "../mail";
 import { getAgent, type Conversation, type User } from "../repo";
 
 export async function deliverToChannel(conv: Conversation, body: string, user: Pick<User, "id" | "name">) {
@@ -26,7 +27,14 @@ export async function deliverToChannel(conv: Conversation, body: string, user: P
     }
     case "email": {
       const cfg = ch.email;
-      if (!cfg?.enabled || !conv.contact?.email) return;
+      if (!conv.contact?.email) return;
+      if (!cfg?.enabled) {
+        // Contact form messages arrive without an email channel: answer from Beyond's own address.
+        if (!conv.meta?.contactForm) return;
+        if (!mailConfigured()) throw new Error("This server can't send email yet. Set SMTP_URL.");
+        if (!(await notifyEmail(conv.contact.email, `Re: ${conv.meta.subject || "Your message"}`, body))) throw new Error("The email could not be sent.");
+        return;
+      }
       await (await import("./email")).sendMail(cfg, { to: conv.contact.email, subject: `Re: ${conv.meta?.subject || "Your message"}`, text: body, inReplyTo: conv.meta?.lastMessageId, references: conv.meta?.references });
       return;
     }

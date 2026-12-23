@@ -6,19 +6,27 @@ import * as A from "../auth";
 import * as AI from "../ai";
 import { json, fail, redirect, type Router, type Ctx } from "../http";
 import { rateLimit } from "../limits";
-import { newWorkspace, newAgent, workspaceView } from "../models";
-import { audit, PLANS, creditStatus, planAllows } from "../platform";
+import { newWorkspace, newAgent, workspaceView, GUIDE_NAMES } from "../models";
+import { audit, PLANS, METERED, creditStatus, planAllows } from "../platform";
 import { addSource } from "../knowledge";
 import { notifyEmail, mailConfigured } from "../mail";
 import { background } from "../background";
-import { db, T, countUsers, getWorkspace, membership, membershipsOf, userByEmail, patchUser, insertAgent, type User, type Workspace } from "../repo";
+import { db, T, countUsers, getWorkspace, membership, membershipsOf, userByEmail, patchUser, insertAgent, patchAgent, type User, type Workspace } from "../repo";
 import { newId, now, sha256, publicBase } from "../util";
 
 export const baseUrl = () => publicBase();
 export const signupsOpen = () => env("SIGNUPS") === "1";
 
+/** Written from the plans, so the sample agent never disagrees with the pricing page. */
+function priceAnswer() {
+  if (!METERED || env("SELF_HOSTED") === "1") return "This copy of Beyond is self-hosted, so there is no plan to pay for. The only cost is the AI provider's API usage, and Gemini has a free tier.";
+  const [free, ...paid] = Object.values(PLANS).filter((p) => p.price !== null);
+  const n = (x: number) => x.toLocaleString("en-US");
+  return `The Free plan costs $0 and includes ${n(free.credits)} message credits a month. Paid plans are billed monthly: ${paid.map((p) => `${p.name} is $${p.price} (${n(p.credits)} credits)`).join(", ")}. Enterprise is priced with you.`;
+}
+
 export async function seedAgent(ws: Workspace) {
-  const row = newAgent(ws.id, { name: "Beyond Guide" });
+  const row = newAgent(ws.id, { name: GUIDE_NAMES[0] });
   Object.assign(row.appearance, {
     displayName: "Beyond Guide",
     welcome: "Hi! I'm the Beyond guide. Ask me how Beyond works, pricing, or how to embed an agent.",
@@ -28,13 +36,13 @@ export async function seedAgent(ws: Workspace) {
   const a = await insertAgent(row);
   const qa = [
     ["How do I add Beyond to my website?", "Open your agent, go to **Channels → Website** and copy the script tag. Paste it before `</body>` on any page. A chat bubble appears in the corner."],
-    ["How much does Beyond cost?", "Beyond is free to self-host. You only pay for the AI provider's API usage, and Gemini has a free tier."],
+    ["How much does Beyond cost?", priceAnswer()],
     ["What can I train an agent on?", "Pasted text, files (PDF, Word, Markdown, CSV, HTML), single web pages, whole websites via crawl, Notion pages, and hand-written Q&A pairs."],
     ["Does the agent make things up?", "With **Strict knowledge** on, the agent only answers from your content and says when it doesn't know."],
     ["Can the agent take actions?", "Yes: hand off to a human, capture leads, book meetings, call your own APIs, look up Shopify orders, manage Stripe subscriptions and more, with confirmation for risky steps."],
   ];
   for (const [question, answer] of qa) await addSource(a, { type: "qa", title: question, question, answer });
-  return a;
+  return patchAgent(a, { updatedAt: a.createdAt }); // marks it as unchanged: see untouchedSample in platform.ts
 }
 
 async function createWorkspaceFor(user: User, name?: string) {

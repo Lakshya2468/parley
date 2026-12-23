@@ -1,15 +1,18 @@
 // Public widget API: config, streamed chat, live updates, ratings, CSAT, identity verification.
 import { env } from "../env";
 import crypto from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as RT from "../realtime";
 import { json, fail, sse, type Router } from "../http";
 import { rateLimit } from "../limits";
 import { handle, startConversation } from "../engine";
 import { publicAgent } from "../models";
-import { publicMessage, submitCsat, escalate, summary } from "../helpdesk";
+import { siteAgentId } from "../platform";
+import { background } from "../background";
+import { notifyEmail } from "../mail";
+import { addMessage, publicMessage, submitCsat, escalate, summary } from "../helpdesk";
 import { db, T, getAgent, getConv, getWorkspace, membership, patchConv, type Agent } from "../repo";
-import { safeEqual } from "../util";
+import { safeEqual, publicBase } from "../util";
 import { promisesFor } from "../promises";
 import type { Contact, UiBlock } from "../types";
 
@@ -22,7 +25,7 @@ async function liveAgent(id: string) {
 async function convWithToken(agent: Agent, id: unknown, token: unknown, messages = true) {
   if (!id || !token || typeof id !== "string") return null;
   const c = await getConv(id, { messages });
-  if (!c || c.agentId !== agent.id || c.token.length !== String(token).length || !crypto.timingSafeEqual(Buffer.from(c.token), Buffer.from(String(token)))) return null;
+  if (!c || c.agentId !== agent.id || !safeEqual(c.token, token)) return null;
   return c;
 }
 
@@ -43,17 +46,37 @@ function verifyIdentity(agent: Agent, id: any): Contact | null {
 }
 
 export function mount(r: Router) {
-  // Which agent the marketing page shows (BEYOND_DEMO_AGENT, else the seeded guide, else the first agent).
+  // Which agent the marketing page shows (see siteAgentId).
   r.get("/api/public-demo", async () => {
-    const pick = env("DEMO_AGENT") ? await getAgent(env("DEMO_AGENT")) : null;
-    const a = pick || (await db().select({ id: T.agents.id }).from(T.agents).where(inArray(T.agents.name, ["Beyond Guide", "Parley Guide"])).orderBy(T.agents.createdAt).limit(1))[0]
-      || (await db().select({ id: T.agents.id }).from(T.agents).orderBy(T.agents.createdAt).limit(1))[0];
-    return json({ agentId: a?.id || null }, 200, { "cache-control": "public, max-age=60" });
+    return json({ agentId: await siteAgentId() }, 200, { "cache-control": "public, max-age=60" });
+  });
+
+  // The contact page's form: lands in the site agent's inbox as an email conversation for a person to answer.
+  r.post("/api/public/contact", async (ctx) => {
+    if (!(await rateLimit(`contact:${ctx.ip}`, ctx.ip === "local" ? 60 : 5, 10 * 60_000))) fail(429, "Too many messages. Try again later.");
+    const b = await ctx.body();
+    const field = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+    const name = field(b.name, 120), email = field(b.email, 200).toLowerCase(), topic = field(b.topic, 80) || "Contact form", message = field(b.message, 8000);
+    if (!name || !message || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email)) fail(400, "Fill in your name, email and message.");
+    const id = await siteAgentId();
+    const a = id ? await getAgent(id) : null;
+    if (!a) fail(503, "Nobody can receive messages yet.");
+    const conv = await startConversation(a, "email", { contact: { name, email }, meta: { subject: topic, contactForm: true } });
+    await addMessage(conv, { role: "user", content: message });
+    await escalate(conv, { reason: `Contact form: ${topic}`, by: "visitor" });
+    background(async () => {
+      const [owner] = await db().select({ email: T.users.email }).from(T.members).innerJoin(T.users, eq(T.users.id, T.members.userId))
+        .where(and(eq(T.members.workspaceId, a.workspaceId), eq(T.members.role, "owner"))).orderBy(T.members.createdAt).limit(1);
+      const to = env("CONTACT_EMAIL") || owner?.email;
+      if (to) await notifyEmail(to, `Contact form: ${topic}`, `${name} <${email}> wrote:\n\n${message}\n\nAnswer in your inbox: ${publicBase()}/app/inbox/${conv.id}`);
+    }, "contact form email");
+    return json({ ok: true });
   });
 
   r.get("/api/public/:id", async (ctx) => {
     const a = await liveAgent(ctx.params.id);
-    return json(publicAgent(a, await getWorkspace(a.workspaceId)));
+    // embed.js reads this from the customer's own website, so any origin may. It holds nothing private.
+    return json(publicAgent(a, await getWorkspace(a.workspaceId)), 200, { "access-control-allow-origin": "*" });
   });
 
   r.get("/api/public/:id/conversations/:cid", async (ctx) => {

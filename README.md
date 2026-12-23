@@ -179,7 +179,8 @@ All settings live in `.env` (see `.env.example` for the full commented list).
 | `BEYOND_ENCRYPTION_KEY` | none | Encrypts stored credentials. Don't change it once set |
 | `GOOGLE_CLIENT_*`, `META_APP_*`, `META_VERIFY_TOKEN`, `SLACK_*` | none | One-click integrations (see section 5) |
 | `SMTP_URL`, or `SMTP_HOST`/`PORT`/`USER`/`PASS`, and `SMTP_FROM` | none | Beyond's own email |
-| `BEYOND_DEMO_AGENT` | first agent | Agent shown in the landing-page demo bubble |
+| `BEYOND_CONTACT_EMAIL` | owner's email, not shown | Address on the contact page; also told about new contact form messages |
+| `BEYOND_DEMO_AGENT` | the first account's agent | Agent in the landing-page demo bubble. Contact form messages go to its workspace |
 
 ---
 

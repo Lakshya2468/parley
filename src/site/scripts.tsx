@@ -153,13 +153,13 @@ export function SiteScripts({ home = false }: { home?: boolean }) {
         required.forEach((f) => f.setAttribute("aria-invalid", String(!f.checkValidity())));
         if (bad) { help.classList.add("is-error"); help.textContent = "Fill in the highlighted field. An email address looks like name@example.com."; bad.focus(); return; }
         help.classList.remove("is-error");
-        if (!form.dataset.endpoint) { help.textContent = "Nothing was sent: this form is not connected yet. Use the agent or the email address on this page."; return; }
+        if (!form.dataset.endpoint) { help.textContent = "Nothing was sent: this form is not connected yet. Use the agent on this page."; return; }
         const btn = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
         btn.setAttribute("aria-busy", "true"); btn.disabled = true;
         try {
           const r = await fetch(form.dataset.endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
-          help.textContent = r.ok ? "Your message reached the team. Replies go to the address you gave." : "That did not go through. Try again in a minute.";
-          if (!r.ok) help.classList.add("is-error");
+          help.textContent = r.ok ? "Your message reached the team. Replies go to the address you gave." : "That did not go through. Try again in a few minutes.";
+          if (r.ok) form.reset(); else help.classList.add("is-error");
         } catch { help.classList.add("is-error"); help.textContent = "That did not go through. Check your connection and try again."; }
         btn.removeAttribute("aria-busy"); btn.disabled = false;
       });

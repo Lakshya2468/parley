@@ -219,8 +219,10 @@ async function demo({ conv, hits, sources, emit, t0 }: { conv: Conversation; hit
   else {
     const best = hits[0];
     const body = best.type === "qa" ? best.text.replace(/^Q:.*\n?A:\s*/s, "") : best.text.slice(0, 420).trim() + (best.text.length > 420 ? "…" : "");
+    // With a key set, this is a live agent whose AI is briefly down: don't show its customers setup advice.
+    const keySet = !!(process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
     // A Q&A pair is already a written answer; anything else is a passage, so say so.
-    text = best.type === "qa" ? body : `${body}\n\n_Demo mode: this is the closest passage from “${best.title}”. Add an API key for written answers._`;
+    text = best.type === "qa" ? body : `${body}\n\n_${keySet ? "This" : "Demo mode: this"} is the closest passage from “${best.title}”.${keySet ? "" : " Add an API key for written answers."}_`;
   }
   for (const piece of text.match(/\S+\s*/g) || []) { emit("delta", { text: piece }); await sleep(8); }
   const m = await addMessage(conv, { role: "assistant", content: text, sources, trace: { provider: "demo", ms: Date.now() - t0, hits: hits.map((h) => ({ title: h.title, score: +h.score.toFixed(2) })) } });

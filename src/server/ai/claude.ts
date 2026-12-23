@@ -6,15 +6,15 @@ import type { RunOpts, RunResult } from "./types";
 export const CLAUDE_DEFAULT = env("MODEL") || "claude-opus-5-5";
 
 let client: Anthropic | null = null;
-let unavailable: string | null = null;
+let pausedUntil = 0; // set when the key is rejected; tried again afterwards
 const hasCredentials = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 function getClient() {
   if (!client) client = new Anthropic();
   return client;
 }
 
-export const claudeAvailable = () => hasCredentials() && !unavailable;
-export const markClaudeUnavailable = (why: string) => { unavailable = why; };
+export const claudeAvailable = () => hasCredentials() && pausedUntil <= Date.now();
+export const pauseClaude = (ms: number) => { pausedUntil = Date.now() + ms; };
 
 // Minimal JSON-schema check for tool inputs (eager input streaming means the API doesn't validate).
 function validate(schema: Record<string, any>, args: unknown) {

@@ -4,9 +4,10 @@ import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
 import { and, count, eq, lt, sql } from "drizzle-orm";
-import { db, T, type Workspace, type User, type ApiKey } from "./repo";
+import { db, T, type Agent, type Workspace, type User, type ApiKey } from "./repo";
 import { newId, now, sleep, errMsg } from "./util";
 import { background } from "./background";
+import { GUIDE_NAMES } from "./models";
 import type { AutoRecharge, RechargeEntry } from "./types";
 
 // ---------- audit log ----------
@@ -190,10 +191,43 @@ export async function maybeRecharge(ws: Workspace) {
   try { return await recharge(ws, Number(ar.credits) || 1000, "auto"); } finally { await releaseLimit(key); }
 }
 
+/**
+ * The agent on the marketing site: BEYOND_DEMO_AGENT, else the sample (or oldest) agent of whoever set this server up.
+ * Contact messages go to its workspace, so it is never looked for among customers' agents.
+ */
+export async function siteAgentId(): Promise<string | null> {
+  const wanted = env("DEMO_AGENT");
+  if (wanted && (await db().select({ id: T.agents.id }).from(T.agents).where(eq(T.agents.id, wanted)))[0]) return wanted;
+  const [first] = await db().select({ id: T.users.id }).from(T.users).orderBy(T.users.createdAt).limit(1);
+  if (!first) return null;
+  const list = await db().select({ id: T.agents.id, name: T.agents.name }).from(T.agents)
+    .innerJoin(T.members, and(eq(T.members.workspaceId, T.agents.workspaceId), eq(T.members.userId, first.id), eq(T.members.role, "owner")))
+    .orderBy(T.members.createdAt, T.agents.createdAt);
+  return (list.find((a) => GUIDE_NAMES.includes(a.name)) || list[0])?.id || null;
+}
+
+type SampleCheck = Pick<Agent, "id" | "name" | "knowledgeVersion" | "createdAt" | "updatedAt" | "channels">;
+/** Still the sample as seedAgent made it: it came with knowledge, and nothing has changed since. */
+const untouchedSample = (a: SampleCheck) => GUIDE_NAMES.includes(a.name) && a.knowledgeVersion > 0 && a.updatedAt === a.createdAt && !Object.keys(a.channels || {}).length;
+
+/** The sample agent is free only as a sample: with every slot in use, changing it would make it one agent too many. */
+export async function sampleLocked(ws: Workspace, agent: SampleCheck) {
+  if (!METERED || !untouchedSample(agent)) return false;
+  const n = Number((await db().select({ n: count() }).from(T.agents).where(eq(T.agents.workspaceId, ws.id)))[0].n);
+  return n > (PLANS[ws.plan] || PLANS.free).agents && agent.id !== (await siteAgentId());
+}
+export const SAMPLE_LOCKED = "The sample agent can't be changed while your plan's agents are all in use. Upgrade under Settings → Billing, or delete another agent first.";
+
 export async function planAllows(ws: Workspace, what: "agent" | "member" | "whiteLabel") {
   const plan = PLANS[ws.plan] || PLANS.free;
   if (!METERED) return true;
-  if (what === "agent") return Number((await db().select({ n: count() }).from(T.agents).where(eq(T.agents.workspaceId, ws.id)))[0].n) < plan.agents;
+  if (what === "agent") {
+    const { id, name, knowledgeVersion, createdAt, updatedAt, channels } = T.agents;
+    const list = await db().select({ id, name, knowledgeVersion, createdAt, updatedAt, channels }).from(T.agents).where(eq(T.agents.workspaceId, ws.id));
+    const site = await siteAgentId();
+    const sample = list.some((a) => a.id === site || untouchedSample(a)) ? 1 : 0; // neither the site's agent nor an unchanged sample uses up a slot
+    return list.length - sample < plan.agents;
+  }
   if (what === "member") return Number((await db().select({ n: count() }).from(T.members).where(eq(T.members.workspaceId, ws.id)))[0].n) < plan.members;
   if (what === "whiteLabel") return plan.whiteLabel;
   return true;

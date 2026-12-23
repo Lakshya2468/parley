@@ -327,6 +327,7 @@ textarea.input { min-height: 8rem; resize: vertical; line-height: 1.5; }
 @media (max-width: 64rem) {
   .primary-nav, .header-actions .nav-quiet { display: none; }
   .menu-btn { display: inline-grid; }
+  .header-actions { margin-left: auto; } /* the menu that filled the gap is hidden here */
   .footer-map { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 60rem) {

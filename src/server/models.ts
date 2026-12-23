@@ -26,6 +26,9 @@ export const DEFAULT_SECURITY: Omit<Security, "identitySecret"> = {
   requireIdentity: false,
 };
 
+/** Names of the sample agent every workspace starts with (the second is from before the rename). */
+export const GUIDE_NAMES = ["Beyond Guide", "Parley Guide"];
+
 export function newAgent(workspaceId: string, { name, instructions }: { name?: string; instructions?: string } = {}): AgentRow {
   const t = now();
   const nm = String(name || "").trim();

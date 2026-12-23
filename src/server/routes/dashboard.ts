@@ -6,7 +6,7 @@ import * as RT from "../realtime";
 import * as AI from "../ai";
 import { json, fail, sse, text, type Router, type Ctx } from "../http";
 import { newAgent, snapshotAgent, versionsOf, getVersion, restorePatch, workspaceView, DEFAULT_APPEARANCE } from "../models";
-import { audit, planAllows, PLANS, WEBHOOK_EVENTS, creditStatus, recharge, maybeRecharge, creditPrice, stripeApi, stripeEnabled, freeBillingAllowed } from "../platform";
+import { audit, planAllows, sampleLocked, SAMPLE_LOCKED, PLANS, WEBHOOK_EVENTS, creditStatus, recharge, maybeRecharge, creditPrice, stripeApi, stripeEnabled, freeBillingAllowed } from "../platform";
 import { addSource, extractFile, fetchPage, crawl, importNotion, refreshSource } from "../knowledge";
 import { ACTION_TYPES } from "../actions";
 import { PROCEDURE_TEMPLATES } from "../templates";
@@ -46,6 +46,7 @@ async function agentFor(ctx: Ctx, id: string, perm = "agents.view") {
   need(ctx, perm);
   const a = await getAgent(id);
   if (!a || a.workspaceId !== ctx.workspace!.id) fail(404, "Agent not found");
+  if (perm.endsWith(".manage") && !["GET", "HEAD", "DELETE"].includes(ctx.req.method) && (await sampleLocked(ctx.workspace!, a))) fail(402, SAMPLE_LOCKED);
   return a;
 }
 async function convFor(ctx: Ctx, id: string, perm = "inbox.view", messages = true) {

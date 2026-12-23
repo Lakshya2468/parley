@@ -5,8 +5,9 @@ import type { RunOpts, RunResult } from "./types";
 // gemini-4-hydrogen: newest general model on the free tier. Falls back when busy.
 export const GEMINI_DEFAULT = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 const FALLBACKS = (process.env.GEMINI_FALLBACK_MODELS ?? "gemini-3.5-flash-lite").split(",").map((s) => s.trim()).filter(Boolean);
-const FIRST_OUTPUT_MS = Number(process.env.GEMINI_FIRST_TEXT_MS || 8000);
-const COOLDOWN_MS = 60_000;
+const FIRST_OUTPUT_MS = Number(process.env.GEMINI_FIRST_TEXT_MS || 5000);
+const COOLDOWN_MS = 60_000, MAX_COOLDOWN_MS = 15 * 60_000;
+const failures = new Map<string, number>(); // in a row, per model
 const cooldown = new Map<string, number>();
 const noThinking = new Set<string>();
 
@@ -43,11 +44,15 @@ export async function geminiRun({ system, messages, tools = [], effort = "low", 
     try {
       first = await turn({ model: m, input, system, fnTools, effort, onText, onStart: () => (started = true), deadline: Date.now() + (isLast ? 25000 : FIRST_OUTPUT_MS) });
       chosen = m;
+      failures.delete(m);
       break;
     } catch (err: any) {
       lastErr = err;
-      if (started || !transient(err)) throw err;
-      cooldown.set(m, Date.now() + COOLDOWN_MS);
+      if (started || !(transient(err) || modelDenied(err))) throw err;
+      // Each failure in a row doubles the wait, so customers don't keep paying for a model that stays slow.
+      const n = failures.get(m) || 0;
+      failures.set(m, n + 1);
+      cooldown.set(m, Date.now() + Math.min(COOLDOWN_MS * 2 ** n, MAX_COOLDOWN_MS));
       console.warn(`[beyond] ${m} unavailable (${err.status || "timeout"}): ${err.message}. Trying next model.`);
     }
   }
@@ -139,6 +144,11 @@ function withTimeout<T>(promise: Promise<T>, deadline: number): Promise<T> {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(t));
 }
 export const transient = (e: any) => [429, 500, 502, 503, 504].includes(e?.status) || /high demand|overloaded|unavailable/i.test(e?.message || "");
+
+/** The key itself is bad, so no model will work. */
+export const keyRejected = (e: any) => e?.status === 401 || /api.key.(not valid|invalid|expired)|api_key_invalid|reported as leaked/i.test(e?.message || "");
+/** Only this model is off limits (no access, or it doesn't exist): another one may still answer. */
+const modelDenied = (e: any) => [403, 404].includes(e?.status) && !keyRejected(e);
 
 function wrap(err: any) {
   const status = Number(err?.status ?? err?.statusCode) || 0;

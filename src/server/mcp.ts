@@ -8,7 +8,7 @@ import { summary, staffReply, setStatus, handBackToAi } from "./helpdesk";
 import { listPromises } from "./promises";
 import { metrics } from "./analytics";
 import { addSource } from "./knowledge";
-import { audit } from "./platform";
+import { audit, sampleLocked, SAMPLE_LOCKED } from "./platform";
 import { placeCall } from "./channels/twilio";
 import { rateLimit } from "./limits";
 import { errMsg } from "./util";
@@ -85,6 +85,7 @@ function tools(ws: Workspace, key: ApiKey): McpTool[] {
     { name: "add_knowledge", description: "Teach an agent: add a Q&A pair (question+answer) or a text document (title+text).", inputSchema: { type: "object", properties: { agentId: { type: "string" }, question: { type: "string" }, answer: { type: "string" }, title: { type: "string" }, text: { type: "string" } }, required: ["agentId"] },
       run: async ({ agentId, question, answer, title, text: body }) => {
         const a = await agentOf(agentId);
+        if (await sampleLocked(ws, a)) throw new Error(SAMPLE_LOCKED);
         const s = question && answer ? await addSource(a, { type: "qa", title: String(question).slice(0, 140), question, answer })
           : body ? await addSource(a, { type: "text", title: String(title || "Note").slice(0, 140), content: String(body) }) : null;
         if (!s) throw new Error("Pass question+answer or text");

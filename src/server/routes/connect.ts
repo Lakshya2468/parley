@@ -3,7 +3,7 @@ import { and, asc, eq, gt, max } from "drizzle-orm";
 import * as A from "../auth";
 import * as P from "../promises";
 import { json, fail, type Ctx, type Router } from "../http";
-import { audit } from "../platform";
+import { audit, sampleLocked, SAMPLE_LOCKED } from "../platform";
 import { rateLimit } from "../limits";
 import { canSeal, readState, signState } from "../seal";
 import { db, T, getAgent, membership, getWorkspace } from "../repo";
@@ -23,6 +23,7 @@ async function agentOf(ctx: Ctx, id: string, perm: string) {
   const c = need(ctx, perm);
   const a = await getAgent(id);
   if (!a || a.workspaceId !== c.workspace.id) fail(404, "Agent not found");
+  if (await sampleLocked(c.workspace, a)) fail(402, SAMPLE_LOCKED);
   return a;
 }
 
