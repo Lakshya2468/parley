@@ -4,7 +4,9 @@ Changes that people using Beyond will notice. Versions follow [semantic versioni
 
 ## Unreleased
 
-This will become 1.0.0, the first public release.
+## 1.0.0 (2026-12-25)
+
+The first public release.
 
 ### What's in it
 
