@@ -1,6 +1,7 @@
 {
   "name": "beyond",
   "version": "1.0.0",
+  "license": "AGPL-3.0-only",
   "description": "Beyond: AI customer-support agents with actions, helpdesk and omnichannel deployment.",
   "private": true,
   "type": "module",

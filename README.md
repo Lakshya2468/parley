@@ -1,6 +1,32 @@
 # Beyond
 
-**AI customer-support agents that answer _and_ get things done.** Train an agent on your own content, give it step-by-step procedures and real actions (refunds, bookings, order lookups, API calls), put it on your website, WhatsApp, Messenger, Instagram, Slack, Telegram, email and phone, let your team take over in a built-in helpdesk, and have every promise made to a customer tracked until it is kept.
+**The open-source, self-hosted alternative to Chatbase.** AI customer-support agents that answer _and_ get things done, with a helpdesk built in.
+
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5b2bff)](LICENSE) [![Node 22.11+](https://img.shields.io/badge/node-22.11%2B-339933)](https://nodejs.org) [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-0a7d4f)](CONTRIBUTING.md)
+
+[![Beyond's inbox beside the chat a customer sees: a teammate promises a refund by tomorrow at 5 pm, and Beyond sets the deadline](public/site/film/poster.webp)](public/site/film/beyond.mp4)
+
+*Click the picture to watch the film.*
+
+* **Runs on your own server.** Conversations are stored in your database, and only go to the AI provider and services you connect.
+* **Free to try.** Works with Gemini's free tier, or with Claude. No key? It still runs in demo mode.
+* **Does the work, not just the talking.** Refunds, bookings, order lookups and your own APIs, with confirmation for risky steps.
+* **Keeps your promises.** "I'll refund you by tomorrow" gets an owner and a deadline, and is tracked until it is done.
+
+[Get started in 10 minutes](#1-quick-start-10-minutes) · [Features](#7-features) · [Contribute](CONTRIBUTING.md) · [Report a security problem](SECURITY.md)
+
+<details>
+<summary><b>More screenshots</b></summary>
+
+| Inbox | Procedures |
+|---|---|
+| ![Inbox with conversations from every channel](public/site/img/inbox-900.webp) | ![Step-by-step procedures for an agent](public/site/img/procedures-900.webp) |
+| **Actions** | **Analytics** |
+| ![Actions an agent can take](public/site/img/actions-900.webp) | ![Support analytics](public/site/img/analytics-900.webp) |
+
+</details>
+
+Train an agent on your own content, give it step-by-step procedures and real actions (refunds, bookings, order lookups, API calls), put it on your website, WhatsApp, Messenger, Instagram, Slack, Telegram, email and phone, let your team take over in a built-in helpdesk, and have every promise made to a customer tracked until it is kept.
 
 Built with **Next.js 16, TypeScript, Tailwind CSS and Postgres (Supabase)**, ready to deploy on **Vercel**. Works with **Google Gemini (free tier)** or **Anthropic Claude**. Local development needs no database server: an embedded Postgres (PGlite) is created for you.
 
@@ -18,6 +44,7 @@ Built with **Next.js 16, TypeScript, Tailwind CSS and Postgres (Supabase)**, rea
 9. [Running the tests](#9-running-the-tests)
 10. [Troubleshooting](#10-troubleshooting)
 11. [Working on this with Claude Code](#11-working-on-this-with-claude-code)
+12. [Contributing and license](#12-contributing-and-license)
 
 ---
 
@@ -42,6 +69,11 @@ cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 Open `.env` and paste **one** AI key (see [section 2](#2-get-an-ai-key)):
 ```ini
 GEMINI_API_KEY=your-key-here
+```
+
+Running it for yourself? Add this too. Without it, new workspaces get the Free plan's limits (100 AI replies a month, one agent of your own and one team member):
+```ini
+BEYOND_METERED=0
 ```
 
 Start it:
@@ -205,7 +237,7 @@ All settings live in `.env` (see `.env.example` for the full commented list).
 ## 8. Project structure
 
 ```
-parley/
+beyond/
 ├── src/
 │   ├── app/                    Next.js App Router
 │   │   ├── (site)/             Marketing pages, login, setup, signup, invites (server-rendered)
@@ -242,7 +274,7 @@ parley/
 ## 9. Running the tests
 
 ```bash
-npm test          # Vitest: end-to-end + unit tests (about 20 seconds)
+npm test          # Vitest: end-to-end + unit tests (one to two minutes)
 npm run typecheck
 npm run lint
 ```
@@ -254,9 +286,12 @@ npm run lint
 | `tests/channels.e2e.test.ts` | Slack, WhatsApp, Messenger, Telegram, voice (incl. transfer), SMS, email, human replies, signed webhooks |
 | `tests/extras.e2e.test.ts` | 9 helpdesk integrations, outbound calls, top-ups, auto-recharge, storage |
 | `tests/platform.e2e.test.ts` | Promises, one-click connections, password reset, permissions |
+| `tests/launch.e2e.test.ts` | Embedding on other sites, free plan limits, the contact form, bad input |
 | `tests/engine.int.test.ts` | Confirmed actions, Google Calendar booking, follow-up questions |
 | `tests/promises.unit.test.ts` | Finding promises, deadlines, time zones, meeting slots |
 | `tests/extras.unit.test.ts` | Calendly slots, Stripe-charged auto-recharge |
+| `tests/ai.unit.test.ts` | Backup AI model, and recovery after a rejected key |
+| `tests/site.unit.test.ts` | Whose agent the public website uses |
 
 ### The sample shop, screenshots and film
 `npx tsx scripts/demo/server.ts` runs Beyond on port 4401 with an invented shop and a sandbox in place of Google, Meta and Slack. It never touches `data/`. The site's images and film are captured from it, so you can make them again after changing the design or adding an AI key:
@@ -298,6 +333,16 @@ This repo includes a **`CLAUDE.md`** that explains the architecture, conventions
    * *"Deploy this to Vercel with Supabase using section 4 of the README."*
 
 Claude will need *you* to paste API keys into `.env` yourself. Never paste keys into chat or commit them.
+
+---
+
+## 12. Contributing and license
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+Beyond is licensed under the [GNU Affero General Public License v3.0](LICENSE). You can use it, change it and host it, including for your business. If you change it and let other people use your version over a network, you must offer them its source code under the same license.
+
+Chatbase and the other products named here are trademarks of their owners, and Beyond isn't affiliated with them.
 
 ---
 

@@ -84,7 +84,7 @@ Beyond is a customer-support AI platform (a Chatbase-style product): agents with
 
 ## Testing
 * `npm run typecheck`, `npm run lint`, `npm run build`.
-* `npm test`, which takes about 20 seconds. Vitest's global setup (`tests/support/global-setup.ts`) starts:
+* `npm test`, which takes one to two minutes. Vitest's global setup (`tests/support/global-setup.ts`) starts:
   * mock third-party APIs on port 4398
   * a throwaway `next dev` on port 4397, with a temporary `BEYOND_DATA_DIR`, the `.next-test` build folder, demo mode and the mock base URLs
 * `scripts/demo/`: a sample shop on port 4401 (`server.ts`, seeded by `seed.ts`) and the capture scripts for the site's images (`shots.ts` → `public/site/img`, sizes in `src/site/shots.json`) and film (`film.ts`, `film-cut.ts` → `public/site/film`). Site images must be real captures, never mockups.
