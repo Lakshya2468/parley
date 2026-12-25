@@ -1,9 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run vercel-build",
+  "regions": ["fra1"],
   "crons": [
-    { "path": "/api/cron/email-poll", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/promises", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/hourly", "schedule": "7 * * * *" }
+    { "path": "/api/cron/email-poll", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/promises", "schedule": "0 7 * * *" },
+    { "path": "/api/cron/hourly", "schedule": "0 3 * * *" }
   ]
 }
