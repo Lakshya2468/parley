@@ -29,7 +29,7 @@ export async function seedAgent(ws: Workspace) {
   const row = newAgent(ws.id, { name: GUIDE_NAMES[0] });
   Object.assign(row.appearance, {
     displayName: "Beyond Guide",
-    welcome: "Hi! I'm the Beyond guide. Ask me how Beyond works, pricing, or how to embed an agent.",
+    welcome: "Hi! I'm the Beyond guide. Ask me how Beyond works or how to embed an agent.",
     starters: ["How do I add Beyond to my site?", "What can I train it on?", "Can I talk to a human?"],
     bubbleLabel: "Questions? Ask me",
   });

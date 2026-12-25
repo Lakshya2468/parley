@@ -35,7 +35,7 @@ export const MENU: MenuItem[] = [
         { href: "/solutions/agencies", label: "Agencies", note: "One workspace per client, your brand" },
       ] },
     ],
-    feature: { href: "/pricing", label: "Plans and credits", note: "Start on the free plan and move up when the agent earns it." },
+    feature: { href: "/docs", label: "Getting started", note: "Your first agent, step by step." },
   },
   {
     id: "developers", label: "Developers",
@@ -52,7 +52,6 @@ export const MENU: MenuItem[] = [
       ] },
     ],
   },
-  { id: "pricing", label: "Pricing", href: "/pricing" },
   {
     id: "resources", label: "Resources",
     groups: [
@@ -71,7 +70,7 @@ export const MENU: MenuItem[] = [
 
 export const FOOTER: { title: string; links: [string, string][] }[] = [
   { title: "Product", links: [["/product", "Overview"], ["/product/knowledge", "Knowledge"], ["/product/actions", "Procedures and actions"], ["/product/helpdesk", "Helpdesk"], ["/product/promises", "Promises"], ["/product/testing", "Testing"], ["/product/analytics", "Analytics"]] },
-  { title: "Deploy", links: [["/channels", "Channels"], ["/integrations", "Integrations"], ["/security", "Security"], ["/pricing", "Pricing"]] },
+  { title: "Deploy", links: [["/channels", "Channels"], ["/integrations", "Integrations"], ["/security", "Security"]] },
   { title: "Solutions", links: [["/solutions/ecommerce", "Online shops"], ["/solutions/saas", "Software companies"], ["/solutions/agencies", "Agencies"]] },
   { title: "Developers", links: [["/developers", "API and MCP"], ["/docs", "Getting started"], ["/changelog", "Changelog"]] },
   { title: "Company", links: [["/about", "About"], ["/contact", "Contact"], ["/faq", "Questions"]] },

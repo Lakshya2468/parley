@@ -10,7 +10,7 @@ const QUESTIONS: [string, string][] = [
   ["Does the agent make things up?", "With strict knowledge on, it answers only from the content you gave it and says when it does not know. Every answer lists the sources it used."],
   ["What happens when it cannot help?", "It hands the conversation to a person. The chat lands in Beyond’s inbox, or as a ticket in Zendesk, Freshdesk, HubSpot or six other helpdesks, with the whole transcript attached."],
   ["Which AI models does Beyond use?", "Each agent runs on Google Gemini or Anthropic Claude. You pick the model per agent."],
-  ["What is a message credit?", "One reply written by the agent uses one credit. Test runs in the dashboard do not use credits."],
+  
 ];
 
 export default function HomePage({ act, base, user }: PageProps) {
@@ -23,7 +23,7 @@ export default function HomePage({ act, base, user }: PageProps) {
           <div className="actions">
             <a className="btn btn--ink" href={act.href}>{act.label}</a>{" "}<button className="btn btn--card" type="button" id="tryLive" data-ask-agent="">Ask our agent</button>
           </div>
-          <p className="terms">{user ? "You’re signed in. Your agents are in the dashboard." : "Free plan: 100 message credits a month."}</p>
+          <p className="terms">{user ? "You’re signed in. Your agents are in the dashboard." : "Free and open source, under the AGPL."}</p>
           <p className="terms" data-agent-status="" aria-live="polite" />
         </div>
         <div className="film-band">
@@ -118,7 +118,7 @@ export default function HomePage({ act, base, user }: PageProps) {
       <section className="close board">
         <div className="container close-grid">
           <h2>Make a promise you can keep.</h2>
-          <div className="close-act"><p>Start free with one agent and every channel. <a href="/pricing">Compare plans</a></p><a className="btn btn--paper" href={act.href}>{act.label}{ICON.arrow}</a></div>
+          <div className="close-act"><p>Start with one agent and every channel.</p><a className="btn btn--paper" href={act.href}>{act.label}{ICON.arrow}</a></div>
         </div>
       </section>
     </>

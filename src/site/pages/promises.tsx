@@ -37,7 +37,7 @@ export default function PromisesPage({ act }: PageProps) {
       </section><section className="close board">
         <div className="container close-grid">
           <h2>Be the company that calls back.</h2>
-          <div className="close-act"><p>Promises is part of every plan.</p><a className="btn btn--paper" href={act.href}>{act.label}</a></div>
+          <div className="close-act"><p>Promises is built in.</p><a className="btn btn--paper" href={act.href}>{act.label}</a></div>
         </div>
       </section>
     </>

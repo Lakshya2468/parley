@@ -17,7 +17,7 @@ export default function TestingPage({ act }: PageProps) {
       </section><section className="row">
         <div className="container row-grid">
           <div className="row-text"><h2>Tests that read like tickets</h2><p>A test is a question and the answer you expect. A simulation is a customer with a goal and a personality, played out over several turns.</p></div>
-          <div className="row-proof"><div className="stock proof-panel"><dl className="facts"><div><dt>Test questions</dt><dd>Question plus expected answer</dd></div><div><dt>Simulations</dt><dd>A persona and a goal, up to eight turns</dd></div><div><dt>AI judge</dt><dd>Grades each run, with reasons</dd></div><div><dt>Free to run</dt><dd>Test runs use no message credits</dd></div></dl></div></div>
+          <div className="row-proof"><div className="stock proof-panel"><dl className="facts"><div><dt>Test questions</dt><dd>Question plus expected answer</dd></div><div><dt>Simulations</dt><dd>A persona and a goal, up to eight turns</dd></div><div><dt>AI judge</dt><dd>Grades each run, with reasons</dd></div><div><dt>Free to run</dt><dd>Run them as often as you like</dd></div></dl></div></div>
         </div>
       </section><section className="row">
         <div className="container row-grid">

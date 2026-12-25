@@ -20,7 +20,7 @@ export default function AboutPage({ act }: PageProps) {
           </div></div></section><section className="close board">
         <div className="container close-grid">
           <h2>Try the agent this page describes.</h2>
-          <div className="close-act"><p>The free plan takes about ten minutes to set up.</p><a className="btn btn--paper" href={act.href}>{act.label}</a></div>
+          <div className="close-act"><p>Setup takes about ten minutes.</p><a className="btn btn--paper" href={act.href}>{act.label}</a></div>
         </div>
       </section>
     </>

@@ -26,6 +26,6 @@ export type SitePage = {
 /** The one action every page offers, by sign-in state. */
 export function primaryAction(state: SiteState): PrimaryAction {
   if (state.user) return { href: "/app", label: "Open dashboard" };
-  if (state.needsSetup) return { href: "/setup", label: "Start free" };
-  return { href: "/signup", label: "Start free" };
+  if (state.needsSetup) return { href: "/setup", label: "Set up" };
+  return { href: "https://github.com/Lakshya2468/parley", label: "Get the code" };
 }
